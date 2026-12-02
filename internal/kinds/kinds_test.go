@@ -87,7 +87,7 @@ func TestTableMatchesProtocol(t *testing.T) {
 // Every row of every kind: the default (when the device's own default is
 // valid), both ends of the range, one step outside, and a value of the wrong type.
 func TestEveryRow(t *testing.T) {
-	if len(All()) < 9 {
+	if len(All()) < 8 {
 		t.Fatalf("%d kinds, want the clock and the seven examples", len(All()))
 	}
 	for _, k := range All() {
@@ -346,7 +346,7 @@ func TestParseRejectsBrokenKinds(t *testing.T) {
 	}
 }
 
-// The Generic Button's table is the one of its server-protocol.md, row by row.
+// The Smart button's (generic-button) table is the one of its server-protocol.md, row by row.
 func TestGenericButtonTable(t *testing.T) {
 	k, ok := Get("generic-button")
 	if !ok || !k.Presses || !k.OTA {

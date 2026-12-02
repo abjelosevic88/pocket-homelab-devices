@@ -39,10 +39,10 @@ func TestPollMigration(t *testing.T) {
 		must(`INSERT INTO devices (id, user_id, kind, name, hw_id, token_hash, poll_s, desired_rev, applied_rev) VALUES (?, 1, ?, 'x', ?, 'h', ?, ?, ?)`,
 			id, kind, id, poll, rev, rev)
 	}
-	add(1, "ntp-clock", 30, 4) // default: untouched
-	add(2, "ntp-clock", 60, 4) // → setting 60, rev 5
-	add(3, "button", 3600, 2)  // its kind's default: untouched
-	add(4, "ntp-clock", 30, 7) // a fallback row 120 disagreed: → 30, rev 8
+	add(1, "ntp-clock", 30, 4)        // default: untouched
+	add(2, "ntp-clock", 60, 4)        // → setting 60, rev 5
+	add(3, "contact-sensor", 3600, 2) // its kind's default: untouched
+	add(4, "ntp-clock", 30, 7)        // a fallback row 120 disagreed: → 30, rev 8
 	must(`INSERT INTO device_settings (device_id, user_id, key, value, rev) VALUES (4, 1, 'remote_poll_s', '120', 3)`)
 	db.Close()
 
@@ -52,14 +52,14 @@ func TestPollMigration(t *testing.T) {
 	}
 	defer s.Close()
 	clock, _ := kinds.Get("ntp-clock")
-	button, _ := kinds.Get("button")
+	door, _ := kinds.Get("contact-sensor")
 	for _, c := range []struct {
 		id   int64
 		k    *kinds.Kind
 		set  string
 		rev  int64
 		poll int
-	}{{1, clock, "", 4, 30}, {2, clock, "60", 5, 60}, {3, button, "", 2, 3600}, {4, clock, "30", 8, 30}} {
+	}{{1, clock, "", 4, 30}, {2, clock, "60", 5, 60}, {3, door, "", 2, 3600}, {4, clock, "30", 8, 30}} {
 		d, err := s.DeviceByID(t.Context(), c.id)
 		if err != nil {
 			t.Fatal(err)
@@ -78,5 +78,54 @@ func TestPollMigration(t *testing.T) {
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pragma_table_info('devices') WHERE name = 'poll_s'`).Scan(&n)
 	if n != 0 {
 		t.Fatal("devices.poll_s is still there")
+	}
+}
+
+// 0007: a device of the old simulated "button" kind becomes the Smart button
+// (generic-button) and keeps only the settings the real button has.
+func TestOneSmartButtonMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := migrationFS.ReadDir("migrations")
+	for _, e := range entries {
+		if e.Name() >= "0007" {
+			break
+		}
+		b, _ := migrationFS.ReadFile("migrations/" + e.Name())
+		if _, err := db.Exec(string(b)); err != nil {
+			t.Fatal(e.Name(), err)
+		}
+		_, _ = db.Exec(`INSERT INTO schema_migrations VALUES (?, 'x')`, e.Name())
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, name, password_hash, role) VALUES (1, 'a@b.c', 'A', '', 'admin')`,
+		`INSERT INTO devices (id, user_id, kind, name, hw_id, token_hash) VALUES (1, 1, 'button', 'Desk', 'A1', 'h'), (2, 1, 'ntp-clock', 'Clock', 'A2', 'h')`,
+		`INSERT INTO device_settings (device_id, user_id, key, value) VALUES (1, 1, 'single_name', 'Lamp'), (1, 1, 'wifi_tx', '12'), (2, 1, 'brightness', '40')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	s, err := Open(path, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	d, _ := s.DeviceByID(t.Context(), 1)
+	if d.Kind != "generic-button" {
+		t.Fatalf("kind %q", d.Kind)
+	}
+	if ds, _ := s.Desired(t.Context(), 1, 1); len(ds) != 1 || ds["wifi_tx"].Value != "12" {
+		t.Fatalf("button settings: %v", ds)
+	}
+	if ds, _ := s.Desired(t.Context(), 1, 2); ds["brightness"].Value != "40" {
+		t.Fatalf("the clock lost a setting: %v", ds)
 	}
 }

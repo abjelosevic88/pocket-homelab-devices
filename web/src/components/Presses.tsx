@@ -1,4 +1,4 @@
-// Press devices (the Generic Button): what a press does, the press log and
+// Press devices (the Smart button): what a press does, the press log and
 // the battery trend.
 import { useEffect, useMemo, useState } from 'react'
 import { api, V1 } from '../lib/api'

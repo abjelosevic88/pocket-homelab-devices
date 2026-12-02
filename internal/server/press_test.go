@@ -218,7 +218,7 @@ func TestWrongDeviceType(t *testing.T) {
 	b := buttonRequest(1, false, 3900, 0)
 	b = []byte(strings.Replace(string(b), "A1B2C3D4E5F6", "A1B2C3D4E5F8", 1))
 	res, m := a.rawSync(tok, b)
-	if res.StatusCode != 404 || !strings.Contains(fmt.Sprint(m["error"]), "Generic Button") {
+	if res.StatusCode != 404 || !strings.Contains(fmt.Sprint(m["error"]), "Smart button") {
 		t.Fatalf("wrong type: %d %v", res.StatusCode, m)
 	}
 	// a clock without device_type stays fine

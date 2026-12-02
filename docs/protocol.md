@@ -288,9 +288,9 @@ the server does this:
 
 ---
 
-## The Generic Button
+## The Smart button
 
-A one-press device on the same endpoint, with `device_type: "generic-button"`,
+The Smart button (the firmware's "Generic Button") is a one-press device on the same endpoint, with `device_type: "generic-button"`,
 a `press` object and `result` in the answer: see
 [generic-button-protocol.md](generic-button-protocol.md).
 
@@ -316,15 +316,15 @@ reads:
 
 ```json
 "events": [
-  { "id": "e-8812-41", "type": "press", "action": "double", "at": 1764000003 }
+  { "id": "e-8812-41", "type": "opened", "at": 1764000003 }
 ]
 ```
 
 - `id`: the device's own id for the event (up to 64 characters), so an event
   sent again after a lost answer is stored once.
-- `type`: one of the kind's event types (`press`, `opened`, `closed`, `motion`,
+- `type`: one of the kind's event types (`opened`, `closed`, `motion`,
   `quiet`, `leak`, `dry`, `switched`); unknown types are ignored.
-- The other fields are the event's own (`action`, `state`, `by`); only fields
+- The other fields are the event's own (`state`, `by`); only fields
   the kind declares are kept, and only their listed values.
 - `at`: unix time when it happened (optional; else when it arrived).
 - At most 20 events per request; a device keeps the rest for the next one and
@@ -332,8 +332,8 @@ reads:
   up and checks in at once when it has an event.
 
 Every new event goes out on the Pocket Core bus as `devices.event`, alerts as
-`devices.alert` / `devices.alert_cleared`, so other apps can act on a button
-press or a door opening.
+`devices.alert` / `devices.alert_cleared`, so other apps can act on a door
+opening (a Smart button press goes out as `devices.press`).
 
 The example kinds (an ESP32 each, MAC as device id, same three console lines):
 
@@ -342,7 +342,7 @@ The example kinds (an ESP32 each, MAC as device id, same three console lines):
 | `ntp-clock` NTP Clock | USB | alarm, ringing, outdoor temperature, time sync | – | alarm ringing (stop it), time lost |
 | `climate-sensor` Climate sensor | battery | temperature, humidity, pressure, battery | – | too warm / cold / damp (your limits), battery low |
 | `air-quality` Air quality monitor | USB | CO₂, PM2.5, VOC index, temperature, humidity | – | stuffy air, really bad air, fine dust |
-| `button` Smart button | battery | last press, battery | `press` single / double / long | battery low |
+| `generic-button` Smart button | battery | presses (short / long, see above), battery | – (each press is its own call) | battery low (% or `bat_low_mv`) |
 | `contact-sensor` Door & window sensor | battery | open/closed, open for (min), battery | `opened`, `closed` | left open, battery low |
 | `motion-sensor` Motion sensor | battery | motion, brightness (lux), battery | `motion`, `quiet` | battery low |
 | `smart-plug` Smart plug | mains | on/off, power (W), energy (kWh), voltage | `switched` (state, by) | too much power |

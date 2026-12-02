@@ -621,39 +621,6 @@ func TestEveryKindConnects(t *testing.T) {
 	}
 }
 
-// A button's presses arrive once even when the device sends them again,
-// with only the fields its kind declares.
-func TestButtonEvents(t *testing.T) {
-	a := newApp(t, nil)
-	m := a.expect(201, a.alice, "POST", "/api/v1/devices", map[string]any{"kind": "button", "name": "Desk", "hw_id": "0A0A0A0A0A0A"})
-	id := int64(num(m["device"].(map[string]any), "id"))
-	tok := m["token"].(string)
-	dev := sim.New("button", "0A0A0A0A0A0A", 1)
-	dev.Press("double")
-	dev.Emit("press", map[string]any{"action": "spin", "secret": "x"})
-	dev.Emit("teleport", nil)
-	body, _ := json.Marshal(dev.Request())
-	a.rawSync(tok, body)
-	a.rawSync(tok, body) // the answer was lost: sent again
-	_, _, l := a.call(a.alice, "GET", fmt.Sprintf("/api/v1/devices/%d/events", id), nil)
-	if len(l) != 2 {
-		t.Fatalf("events: %v", l)
-	}
-	got := map[string]bool{}
-	for _, x := range l {
-		e := x.(map[string]any)
-		data := e["data"].(map[string]any)
-		if _, leaked := data["secret"]; leaked {
-			t.Fatalf("undeclared field kept: %v", e)
-		}
-		got[fmt.Sprint(e["type"], ":", data["action"])] = true
-	}
-	if !got["press:double"] || !got["press:<nil>"] {
-		t.Fatalf("events: %v", got)
-	}
-	a.expect(404, a.bob, "GET", fmt.Sprintf("/api/v1/devices/%d/events", id), nil)
-}
-
 // A leak raises the water alert once, it shows on the device and clears when dry.
 func TestAlertsRaiseAndClear(t *testing.T) {
 	a := newApp(t, nil)

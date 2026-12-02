@@ -39,7 +39,6 @@ var demoSpecs = []demoSpec{
 	{"air-quality", "Office air", "F412FA55B0A8", "Office", map[string]string{"co2_warn": "900", "ring_brightness": "25"}, nil, 0},
 	{"contact-sensor", "Front door", "60550F1A2B3C", "Hallway", map[string]string{"open_warn_min": "5"}, nil, 0},
 	{"motion-sensor", "Hallway motion", "60550F1A2B40", "Hallway", map[string]string{"hold_s": "120"}, nil, 0},
-	{"button", "Desk button", "34851870A1B2", "Office", map[string]string{"single_name": "Desk lamp", "double_name": "Focus timer", "long_name": "Do not disturb"}, nil, 0},
 	{"smart-plug", "Coffee machine", "E8DB84C1D2E3", "Kitchen", map[string]string{"auto_off_min": "90"}, nil, 0},
 	{"generic-button", "Door button", "C8C9A3B4D5E6", "Hallway", map[string]string{"result_ms": "2000"}, nil, 0},
 	{"leak-sensor", "Under the sink", "48E72994B1C0", "Kitchen", map[string]string{"alert_freeze": "off"}, nil, 0},
@@ -134,11 +133,6 @@ func (s *Server) seedDemoEvents(ctx context.Context, owner, deviceID int64, k *k
 			continue
 		}
 		switch k.ID {
-		case "button":
-			if rng.Float64() < 0.25 {
-				a := []string{"single", "single", "single", "double", "long"}[rng.Intn(5)]
-				_ = s.store.AddEvent(ctx, owner, deviceID, "press", map[string]any{"action": a}, t)
-			}
 		case "contact-sensor":
 			if rng.Float64() < 0.3 {
 				_ = s.store.AddEvent(ctx, owner, deviceID, "opened", nil, t)

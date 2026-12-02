@@ -1,13 +1,13 @@
 {
  "id": "generic-button",
- "name": "Generic Button",
+ "name": "Smart button",
  "protocol": "pocket-sync/1",
  "category": "button",
  "power": "battery",
  "icon": "hand",
  "presses": true,
  "ota": true,
- "summary": "A one-press button (ESP32-C3, battery, red/green LED). Off until pressed: a press joins WiFi, makes one call here, shows the answer on its LED and switches off. What a press does is set here: just log it, or call a webhook.",
+ "summary": "A one-press battery button (ESP32-C3, red/green LED). Off until pressed: a press joins WiFi, makes one call here, shows the answer on its LED and switches off. What a press does is set here: just log it, or call a webhook, with a different action for long presses if you like. Other Pocket apps hear every press through Pocket Core.",
  "hw_id": {
   "label": "WiFi MAC address",
   "help": "12 characters, printed on the serial console at start-up.",
