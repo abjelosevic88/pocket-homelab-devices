@@ -29,6 +29,17 @@ The devices themselves use one endpoint with their own token: `POST /api/v1/devi
 | `GET /devices/{id}/log?before&limit` | History, newest first: who changed what, commands, refusals, offline/online |
 | `GET /devices/{id}/readings?hours=48` | 5-minute points of the kind's chart readings: `{"temp_c":[{"at":…,"v":21.4}],…}` |
 | `GET /devices/{id}/events?before&limit` | What the device told as it happened (presses, doors, motion), newest first |
+| `POST /devices/{id}/firmware` | `{"firmware_id":3,"force":false,"confirm":true}` (`firmware_id` 0 = the highest version in the store) → queues `ota_update`. 409 when the device reports no `ota`, has no signing key, is `busy`, or already has an update on its way. Not for linked apps. |
+
+## Firmware (OTA)
+
+| | |
+|---|---|
+| `GET /firmware` | The releases: `name`, `file`, `version` (from the app description in the .bin), `project`, `size`, `sha256`, `uploaded_by`, `uploaded_at` |
+| `POST /firmware` | Admins. multipart with the two files `<name>.bin` and `<name>.bin.sig` (any field names). The .bin starts with 0xE9, at most 1.9 MiB, with an ESP-IDF app description; the .sig is one line of base64, 90 to 100 characters. Kept byte for byte; a name already stored is 409. |
+| `DELETE /firmware/{id}` | Admins. Removes both files. |
+| `POST /firmware/{id}/update-all` | `{"confirm":true,"force":false}` or `{"dry_run":true}` → `{queued:[…], skipped:[{name, why}]}`: your devices of that kind on an older version get one `ota_update` each; busy ones and ones with an update on its way are skipped. |
+| `GET /fw/<name>.bin`, `GET /fw/<name>.bin.sig` | **No login.** For devices: `application/octet-stream` / `text/plain`, always a `Content-Length`, no compression, no redirect, plain http as well as https. HEAD works too. |
 
 ## Pocket Weather
 

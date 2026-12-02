@@ -103,7 +103,7 @@ func (s *Server) handleDeviceSync(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, wait)
 		return
 	}
-	out, err := s.syncDevice(r.Context(), d, raw, req, ip)
+	out, err := s.syncDevice(r.Context(), d, raw, req, ip, requestBase(r))
 	if err != nil {
 		s.log.Error("device sync", "device", d.HWID, "err", err)
 		writeErr(w, http.StatusInternalServerError, "try again")
@@ -127,7 +127,9 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 
 // syncDevice stores a report and builds the answer (the endpoint and the
 // demo clocks both come through here).
-func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, req syncReq, ip string) (map[string]any, error) {
+// base is scheme://host the device called ("" = a demo device): a firmware
+// address is built from it, so the device fetches from where it already talks.
+func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, req syncReq, ip, base string) (map[string]any, error) {
 	k, ok := kinds.Get(d.Kind)
 	if !ok {
 		return nil, fmt.Errorf("unknown kind %q", d.Kind)
@@ -138,7 +140,7 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 		delete(all, f)
 	}
 	status, _ := json.Marshal(all)
-	in := store.SyncIn{Status: status, ConfigRev: req.ConfigRev, ConfigErrors: req.ConfigErrors, Results: req.CommandResults, IP: ip, Now: time.Now(), MaxCommands: 10}
+	in := store.SyncIn{Status: status, ConfigRev: req.ConfigRev, ConfigErrors: req.ConfigErrors, Results: req.CommandResults, IP: ip, Base: base, Now: time.Now(), MaxCommands: 10}
 	if req.Config != nil {
 		in.Config = map[string]string{}
 		for key, v := range req.Config {
@@ -186,6 +188,9 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 		for _, c := range out.Commands {
 			m := map[string]any{}
 			_ = json.Unmarshal(c.Args, &m)
+			if c.Name == "ota_update" {
+				m = s.otaCommand(ctx, c.ID, m, base)
+			}
 			m["id"] = fmt.Sprintf("c-%d", c.ID)
 			m["name"] = c.Name
 			cmds = append(cmds, m)
@@ -200,6 +205,9 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 	resp["time"] = t
 	if temp != nil {
 		resp["weather"] = map[string]any{"temp_c": *temp}
+	}
+	if k.OTA {
+		s.logOTA(ctx, d, statusMap)
 	}
 	raised, cleared := s.checkAlerts(ctx, d, k, values, reported)
 	s.afterSync(d, k, out, raised, cleared, values)

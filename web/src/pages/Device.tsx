@@ -13,6 +13,7 @@ import { announceChange, useCrumb, useOnChange } from '../components/Layout'
 import { checkValue, SettingControl } from '../components/SettingControl'
 import { SetupSteps } from '../components/AddDevice'
 import { LineChart } from '../components/Chart'
+import { FirmwareCard, otaArgs } from '../components/Firmware'
 
 type TabId = 'overview' | 'settings' | 'commands' | 'history' | 'connection'
 const TABS: { id: TabId; label: string; icon: string }[] = [
@@ -126,7 +127,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
         ))}
       </div>
       <div className="quick-actions">
-        {kind?.commands.filter(c => !c.danger && !alertActions.has(c.name)).map(c => {
+        {kind?.commands.filter(c => !c.danger && !c.hidden && !alertActions.has(c.name)).map(c => {
           const arg = c.args?.[0]
           const argVal = arg ? Number((arg.default_setting && d.settings.find(x => x.key === arg.default_setting)?.reported) || arg.default) : 0
           return (
@@ -136,6 +137,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
           )
         })}
       </div>
+      {kind?.ota && <FirmwareCard d={d} kind={kind} reload={reload} />}
       {kind && kind.events.length > 0 && <Activity id={dev.id} kind={kind} lastSeen={dev.last_seen_at} settings={d.settings} />}
       {kind && <History48 id={dev.id} kind={kind} />}
     </div>
@@ -445,8 +447,8 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
   const send = useSend(dev.id, reload)
   const [confirm, setConfirm] = useState<{ c: CommandDef; step: 1 | 2 } | null>(null)
   const [sound, setSound] = useState(0)
-  const everyday = kind.commands.filter(c => !c.danger)
-  const danger = kind.commands.filter(c => c.danger)
+  const everyday = kind.commands.filter(c => !c.danger && !c.hidden)
+  const danger = kind.commands.filter(c => c.danger && !c.hidden)
   const cancel = async (c: Command) => { try { await api.del(`${V1}/devices/${dev.id}/commands/${c.id}`); reload() } catch (e) { toast((e as Error).message, 'err') } }
   return (
     <div className="stack loose">
@@ -482,7 +484,7 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
               return (
                 <div key={c.id} className={`cmd-hist-row st-${c.state}`}>
                   <span className={`cmd-state st-${c.state}`}>{c.state === 'queued' ? <Icon name="hourglass" size={13} /> : c.state === 'done' ? <Icon name="check" size={13} /> : c.state === 'failed' ? <Icon name="x" size={13} /> : <Icon name="send" size={13} />}</span>
-                  <span className="grow"><b>{def?.label || c.name}</b>{Object.keys(c.args || {}).length > 0 && <span className="muted"> {Object.values(c.args).join(', ')}</span>}<span className="muted small"> · {COMMAND_STATE[c.state]}{c.result ? ` · ${c.result}` : ''}</span></span>
+                  <span className="grow"><b>{def?.label || c.name}</b>{Object.keys(c.args || {}).length > 0 && <span className="muted"> {c.name === 'ota_update' ? otaArgs(c) : Object.values(c.args).join(', ')}</span>}<span className="muted small"> · {COMMAND_STATE[c.state]}{c.result ? ` · ${c.result}` : ''}</span></span>
                   <span className="muted small" title={when(c.created_at)}>{c.actor ? `${c.actor}, ` : ''}{ago(c.created_at)}</span>
                   {c.state === 'queued' && <button type="button" className="btn ghost sm" onClick={() => cancel(c)}>Withdraw</button>}
                 </div>
@@ -521,6 +523,7 @@ function HistoryTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
       case 'refused': return <><b>{def?.label || e.key}</b>{e.new ? <> kept {showValue(def, e.new)}</> : null}: {e.detail}</>
       case 'command': return <><b>{cmd?.label || e.key}</b>{e.detail && <span className="muted"> {e.detail}</span>}</>
       case 'renamed': return <>{e.old} → <b>{e.new}</b></>
+      case 'firmware': return <><span className="muted">{e.old}</span> → <b>{e.new}</b>{e.detail && <span className="muted"> · {e.detail}</span>}</>
       default: return <>{e.detail}</>
     }
   }

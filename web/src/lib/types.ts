@@ -27,7 +27,7 @@ export interface SettingDef {
   secret?: boolean; locked?: boolean; reboot?: boolean; warn?: string; advanced?: boolean; default_ok: boolean
 }
 export interface CommandArg { name: string; label: string; type: string; min: number; max: number; default: number; default_setting?: string }
-export interface CommandDef { name: string; label: string; help: string; danger?: number; args?: CommandArg[] }
+export interface CommandDef { name: string; label: string; help: string; danger?: number; args?: CommandArg[]; hidden?: boolean }
 export interface ReadingDef {
   key: string; path: string; label: string; type: 'number' | 'bool' | 'text'; unit?: string; decimals?: number; icon?: string
   on?: string; off?: string; chart?: boolean; card?: boolean; sub?: string; min?: number; options?: Option[]
@@ -46,6 +46,7 @@ export interface Kind {
   settings: SettingDef[]
   commands: CommandDef[]
   warnings: Record<string, string>
+  ota?: boolean
 }
 
 // ---- devices ----
@@ -56,7 +57,7 @@ export type ReadingValue = number | boolean | string
 export interface Device {
   id: number; kind: string; kind_name: string; name: string; hw_id: string; location: string; notes: string
   token_hint: string; token_at: string; desired_rev: number; applied_rev: number
-  first_seen_at: string; last_seen_at: string; last_ip: string
+  first_seen_at: string; last_seen_at: string; last_ip: string; last_base: string
   status: Record<string, unknown>; config_errors: Record<string, string>
   notify_offline: boolean; demo: boolean; created_at: string; updated_at: string
   state: 'online' | 'offline' | 'new'; pending: number; queued: number; summary: DeviceSummary
@@ -74,6 +75,9 @@ export interface DeviceDetail {
   weather?: WeatherStatus; notice?: { level: 'ok' | 'warn'; text: string }
   token?: string; setup?: string[]; setup_help?: string; ap_help?: string; ap_page?: string
 }
+export interface Firmware { id: number; kind: string; name: string; file: string; version: string; project: string; size: number; sha256: string; sig_size: number; uploaded_by: string; uploaded_at: string }
+export interface OtaState { slot?: string; state?: 'idle' | 'busy' | 'failed'; pending?: boolean; key?: boolean; percent?: number; msg?: string }
+export interface UpdateAllResult { queued: { id: number; name: string; fw: string }[]; skipped: { id: number; name: string; fw: string; why: string }[] }
 export interface Command { id: number; device_id: number; name: string; args: Record<string, unknown>; state: 'queued' | 'sent' | 'done' | 'failed' | 'cancelled'; result: string; actor: string; created_at: string; sent_at: string; done_at: string }
 export interface LogEntry { id: number; device_id: number; at: string; actor: string; action: string; key: string; old: string; new: string; detail: string }
 export type Readings = Record<string, { at: string; v: number }[]>

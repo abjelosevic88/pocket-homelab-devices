@@ -16,6 +16,7 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -117,6 +118,47 @@ type Device struct {
 	wet      bool
 	lastPush string
 	load     float64 // a plug's fixed load in watts (0 = made up)
+
+	// firmware update (kinds with ota): accepted → busy for two calls → new
+	// version from the other slot, pending until the call after
+	OTA       OTA
+	otaTarget string
+	otaStep   int
+}
+
+// OTA is the "ota" object of a device that updates itself.
+type OTA struct {
+	Slot    string `json:"slot"`
+	State   string `json:"state"`
+	Pending bool   `json:"pending"`
+	Key     bool   `json:"key"`
+	Percent *int   `json:"percent,omitempty"`
+	Msg     string `json:"msg,omitempty"`
+}
+
+// FailOTA makes the next update fail with this reason (the signature, say).
+func (d *Device) FailOTA(msg string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.OTA.State, d.OTA.Msg, d.OTA.Percent, d.otaStep = "failed", msg, nil, 0
+}
+
+var reFWVersion = regexp.MustCompile(`\d+\.\d+\.\d+`)
+
+// otaTick moves an accepted update on by one call.
+func (d *Device) otaTick() {
+	switch {
+	case d.OTA.State == "busy" && d.otaStep < 2:
+		d.otaStep++
+		p := 50 * d.otaStep
+		d.OTA.Percent = &p
+	case d.OTA.State == "busy":
+		d.FW = d.otaTarget
+		d.OTA = OTA{Slot: map[string]string{"ota_0": "ota_1", "ota_1": "ota_0"}[d.OTA.Slot], State: "idle", Pending: true, Key: d.OTA.Key}
+		d.booted, d.reset = time.Now(), "software"
+	case d.OTA.Pending:
+		d.OTA.Pending = false // confirmed after a good check-in
+	}
 }
 
 // SetLoad plugs something of this many watts into a plug.
@@ -133,7 +175,7 @@ func New(kindID, id string, seed int64) *Device {
 		panic("sim: unknown kind " + kindID)
 	}
 	rng := rand.New(rand.NewSource(seed))
-	d := &Device{ID: id, FW: "0.1.0", Kind: k, config: map[string]string{}, errors: map[string]string{}, booted: time.Now(), reset: "power-on",
+	d := &Device{ID: id, FW: "0.1.0", OTA: OTA{Slot: "ota_0", State: "idle", Key: true}, Kind: k, config: map[string]string{}, errors: map[string]string{}, booted: time.Now(), reset: "power-on",
 		rng: rng, PollS: k.Poll.Default, IP: fmt.Sprintf("192.168.100.%d", 60+seed%40), base: rng.Float64()*2 - 1, rssi: -48 - rng.Intn(18)}
 	for _, s := range k.Settings {
 		v := s.Default
@@ -364,6 +406,9 @@ func (d *Device) status(now time.Time) map[string]any {
 func (d *Device) Request() Request {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.Kind.OTA {
+		d.otaTick()
+	}
 	now := time.Now()
 	cfg := make(map[string]string, len(d.config))
 	for k, v := range d.config {
@@ -375,6 +420,10 @@ func (d *Device) Request() Request {
 	r := Request{DeviceID: d.ID, FW: d.FW, ResetReason: d.reset, UptimeS: int64(now.Sub(d.booted).Seconds()), HeapFree: 178000 + d.rng.Intn(6000),
 		ConfigRev: d.rev, Config: cfg, WiFi: &WiFi{SSID: d.config["ssid"], RSSI: d.rssi + d.rng.Intn(3) - 1, Channel: 6, IP: d.IP},
 		Status: d.status(now)}
+	if d.Kind.OTA {
+		o := d.OTA
+		r.Status["ota"] = o
+	}
 	if len(d.errors) > 0 {
 		r.ConfigErrors = d.errors
 	}
@@ -448,6 +497,17 @@ func (d *Device) Apply(resp Response) {
 			continue // a restart cannot report itself
 		case "sync_time":
 			d.lastSync = time.Now()
+		case "ota_update":
+			u, _ := cmd["url"].(string)
+			v := reFWVersion.FindString(u[strings.LastIndex(u, "/")+1:])
+			if d.OTA.State == "busy" || !d.OTA.Key || v == "" || (!strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://")) {
+				res.OK, res.Msg = false, "update refused"
+				break
+			}
+			d.otaTarget, d.otaStep = v, 0
+			p := 0
+			d.OTA.State, d.OTA.Msg, d.OTA.Percent = "busy", "", &p
+			res.Msg = "downloading"
 		case "alarm_stop":
 			d.ringing = false
 		case "alarm_test":

@@ -127,6 +127,8 @@ type Command struct {
 	Help   string `json:"help"`
 	Danger int    `json:"danger,omitempty"` // 0 everyday, 1 confirm once, 2 confirm twice
 	Args   []Arg  `json:"args,omitempty"`
+	// Hidden: not on the Commands tab; queued by its own feature (ota_update by a firmware update)
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // Group is a heading of the settings page, in the device's own order.
@@ -177,6 +179,9 @@ type Kind struct {
 	// device's place (settings place / lat / lon, every weather_poll
 	// minutes) and puts it in every sync answer as "weather": {"temp_c": n}.
 	ServerWeather bool `json:"server_weather"`
+	// OTA: the device updates its own firmware (command ota_update with a
+	// url; it reports "ota" in every request). Releases are in the firmware store.
+	OTA bool `json:"ota"`
 
 	byKey map[string]*Setting
 }

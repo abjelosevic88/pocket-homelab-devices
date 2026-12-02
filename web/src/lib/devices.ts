@@ -140,6 +140,7 @@ export const ACTION_LABEL: Record<string, string> = {
   alert: 'Alert', alert_cleared: 'Alert over',
   added: 'Added', setting: 'Changed', reset: 'Back to default', command: 'Sent', token: 'New token', refused: 'Refused',
   device_changed: 'Changed at the device', offline: 'Went offline', online: 'Online', renamed: 'Renamed',
+  firmware: 'New firmware', firmware_failed: 'Firmware update failed',
 }
 
 export const COMMAND_STATE: Record<string, string> = { queued: 'Waiting for the next check-in', sent: 'Sent', done: 'Done', failed: 'Failed', cancelled: 'Withdrawn' }

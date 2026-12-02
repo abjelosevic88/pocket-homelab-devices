@@ -76,7 +76,7 @@ func (s *Server) seedDemo(ctx context.Context, owner int64) error {
 		// the first check-in takes the revision, the second confirms it
 		for range 2 {
 			req := dev.Request()
-			if out, err := s.syncDevice(ctx, d, mustMarshal(req), parseReq(req), dev.IP); err == nil {
+			if out, err := s.syncDevice(ctx, d, mustMarshal(req), parseReq(req), dev.IP, ""); err == nil {
 				dev.Apply(toResp(out))
 			}
 			d, _ = s.store.DeviceByID(ctx, d.ID)
@@ -265,7 +265,7 @@ func (s *Server) runDemoDev(ctx context.Context, id int64, dd *demoDev) {
 			ringAt = time.Now().Add(6 * time.Hour)
 		}
 		req := dd.dev.Request()
-		out, err := s.syncDevice(ctx, d, mustMarshal(req), parseReq(req), dd.dev.IP)
+		out, err := s.syncDevice(ctx, d, mustMarshal(req), parseReq(req), dd.dev.IP, "")
 		last = time.Now()
 		if err != nil {
 			s.log.Debug("demo device", "err", err)

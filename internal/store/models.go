@@ -46,6 +46,7 @@ type Device struct {
 	FirstSeenAt   string            `json:"first_seen_at"`
 	LastSeenAt    string            `json:"last_seen_at"`
 	LastIP        string            `json:"last_ip"`
+	LastBase      string            `json:"last_base"` // scheme://host of its last check-in
 	Status        json.RawMessage   `json:"status"`
 	Reported      map[string]string `json:"-"`
 	ConfigErrors  map[string]string `json:"config_errors"`

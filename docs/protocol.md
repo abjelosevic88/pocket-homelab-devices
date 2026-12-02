@@ -199,6 +199,29 @@ Chime and beeps, System, Server.
 
 ---
 
+## Firmware update (OTA, firmware 0.1.2 and later)
+
+- Every request carries `"ota": {"slot": "ota_0", "state": "idle|busy|failed",
+  "pending": bool, "key": bool, "percent": n, "msg": "…"}` (`percent` only while
+  busy, `msg` only when failed). `pending` = the new firmware runs but has not
+  confirmed itself yet; one that cannot reach the server goes back to the old
+  slot by itself. `fw` is the running version.
+- The server sends `{"id": "c-7", "name": "ota_update", "url":
+  "http://hs.local/fw/apx-ntp-clock-0.1.2.bin"}`, `"force": true` when asked.
+  The url is built when the command goes out, from the scheme and Host the
+  clock used for this very request (`X-Forwarded-Proto` / `-Host` of a proxy win).
+- The clock GETs the url and url + `.sig` and checks the signature with the
+  key built into its firmware. The server stores both files byte for byte and
+  serves them at `/fw/` without login, with `Content-Length`, no compression,
+  no redirect. It has no key and verifies nothing.
+- Result `ok: true, msg: "downloading"` only means accepted; `ok: false,
+  msg: "update refused"` means the clock did not start (busy, no key, bad
+  address). The rest is told by `ota` in the next requests. Pocket Devices
+  writes a new running version and each new failure into the device history.
+- At most one update per device is on its way: none is queued while the
+  device is `busy` or another `ota_update` is queued or was sent less than 15
+  minutes ago without an answer.
+
 ## How Pocket Devices reads the open points
 
 No protocol field was added or changed. Where the contract leaves a choice,

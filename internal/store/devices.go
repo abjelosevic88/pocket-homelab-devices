@@ -15,7 +15,7 @@ import (
 
 const deviceCols = `id, user_id, kind, name, hw_id, location, notes, token_hash, token_hint, token_at,
 	COALESCE((SELECT value FROM device_settings WHERE device_id = devices.id AND key = 'remote_poll_s'), ''), desired_rev, applied_rev,
-	first_seen_at, last_seen_at, last_ip, status, reported, config_errors, online, notify_offline, demo, created_at, updated_at, alerts`
+	first_seen_at, last_seen_at, last_ip, status, reported, config_errors, online, notify_offline, demo, created_at, updated_at, alerts, last_base`
 
 type scanner interface{ Scan(...any) error }
 
@@ -25,7 +25,7 @@ func scanDevice(r scanner) (*Device, error) {
 	var online, notifyOff, demo int
 	if err := r.Scan(&d.ID, &d.UserID, &d.Kind, &d.Name, &d.HWID, &d.Location, &d.Notes, &d.TokenHash, &d.TokenHint, &d.TokenAt, &d.PollSet,
 		&d.DesiredRev, &d.AppliedRev, &d.FirstSeenAt, &d.LastSeenAt, &d.LastIP, &status, &reported, &errs, &online, &notifyOff, &demo,
-		&d.CreatedAt, &d.UpdatedAt, &alerts); err != nil {
+		&d.CreatedAt, &d.UpdatedAt, &alerts, &d.LastBase); err != nil {
 		return nil, notFound(err)
 	}
 	d.Status = json.RawMessage(status)
@@ -272,6 +272,7 @@ type SyncIn struct {
 	ConfigErrors map[string]string
 	Results      []CommandResult
 	IP           string
+	Base         string             // scheme://host the device called ("" = keep)
 	Readings     map[string]float64 // the kind's chart readings, kept in 5-minute buckets
 	Events       []EventIn
 	Now          time.Time
@@ -443,8 +444,8 @@ func (s *Store) Sync(ctx context.Context, d *Device, k *kinds.Kind, in SyncIn) (
 		status = json.RawMessage("{}")
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE devices SET status = ?, reported = ?, config_errors = ?, applied_rev = ?, desired_rev = ?,
-		last_seen_at = ?, first_seen_at = ?, last_ip = ?, online = 1 WHERE id = ?`,
-		string(status), mustJSON(reported), mustJSON(errs), in.ConfigRev, rev, now, first, in.IP, cur.ID); err != nil {
+		last_seen_at = ?, first_seen_at = ?, last_ip = ?, online = 1, last_base = CASE WHEN ? = '' THEN last_base ELSE ? END WHERE id = ?`,
+		string(status), mustJSON(reported), mustJSON(errs), in.ConfigRev, rev, now, first, in.IP, in.Base, in.Base, cur.ID); err != nil {
 		return nil, err
 	}
 	bucket := in.Now.UTC().Truncate(5 * time.Minute).Format(time.RFC3339)

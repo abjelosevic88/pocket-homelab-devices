@@ -33,6 +33,9 @@ func (s *Server) Router() http.Handler {
 	r.Get("/healthz", s.handleHealth)
 	r.Get("/readyz", s.handleReady)
 	r.Get("/api/health", s.handleHealth)
+	// firmware files for devices: public, no redirect, a Content-Length (firmware.go)
+	r.Get("/fw/{file}", s.handleFirmwareFile)
+	r.Head("/fw/{file}", s.handleFirmwareFile)
 	if s.cfg.MetricsEnabled {
 		r.Get("/metrics", s.handleMetrics)
 	}
@@ -70,6 +73,13 @@ func (s *Server) Router() http.Handler {
 			r.Get("/devices/{id}/log", s.handleDeviceLog)
 			r.Get("/devices/{id}/readings", s.handleReadings)
 			r.Get("/devices/{id}/events", s.handleEvents)
+			r.Post("/devices/{id}/firmware", s.handleDeviceFirmware)
+
+			// firmware store (upload and delete: admins)
+			r.Get("/firmware", s.handleListFirmware)
+			r.Post("/firmware", s.handleUploadFirmware)
+			r.Delete("/firmware/{id}", s.handleDeleteFirmware)
+			r.Post("/firmware/{id}/update-all", s.handleUpdateAll)
 			r.Get("/tz", s.handlePosixTZ)
 
 			// Pocket Weather: a clock's place
@@ -110,7 +120,7 @@ func (s *Server) Router() http.Handler {
 // (a microcontroller: no gzip, no chunks).
 func noDeviceCompression(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/device/sync" {
+		if r.URL.Path == "/api/v1/device/sync" || strings.HasPrefix(r.URL.Path, "/fw/") {
 			r.Header.Del("Accept-Encoding")
 		}
 		next.ServeHTTP(w, r)

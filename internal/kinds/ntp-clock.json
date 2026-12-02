@@ -28,6 +28,7 @@
  "ap_help": "A new device opens its own WiFi network by itself. One that is already set up opens it with “Open setup mode” on its page here, or by itself after a few refused WiFi logins.",
  "ap_page": "192.168.4.1",
  "server_weather": true,
+ "ota": true,
  "groups": [
   {
    "id": "wifi",
@@ -744,6 +745,13 @@
    "label": "Erase all settings",
    "help": "The clock forgets everything, including the WiFi login and this server. You will have to set it up again at the clock.",
    "danger": 2
+  },
+  {
+   "name": "ota_update",
+   "label": "Update firmware",
+   "help": "The clock downloads a firmware from this server, checks its signature and restarts into it.",
+   "danger": 1,
+   "hidden": true
   }
  ],
  "warnings": {

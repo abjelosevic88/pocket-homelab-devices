@@ -564,6 +564,10 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "this device does not know that command")
 		return
 	}
+	if c.Hidden {
+		writeErr(w, http.StatusBadRequest, "use the firmware update for that (POST /api/v1/devices/{id}/firmware)")
+		return
+	}
 	if c.Danger > 0 && linkApp(ctx) != "" {
 		writeErr(w, http.StatusForbidden, "only you can "+strings.ToLower(c.Label)+", not a linked app")
 		return
