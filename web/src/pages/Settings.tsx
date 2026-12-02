@@ -5,19 +5,17 @@ import { api, V1 } from '../lib/api'
 import { useApp } from '../lib/app-context'
 import type { APIToken, ConnMode, Settings as SettingsT, User } from '../lib/types'
 import { DATE_FORMATS, TIME_FORMATS, fmtBytes, fmtDateTime, type DateFormat, type TimeFormat } from '../lib/format'
-import { FirmwareStore } from '../components/Firmware'
 import { Avatar, Confirm, CoreHint, Field, Loading, Modal, Segmented, SettingRow, Switch, Tabs, useAsync, useIsMobile, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
 import { Select } from '../components/Select'
 import { ShortcutsSheet } from '../components/ShortcutsSheet'
 
-type TabId = 'general' | 'notifications' | 'apps' | 'firmware' | 'profile' | 'people' | 'tokens' | 'data' | 'about'
+type TabId = 'general' | 'notifications' | 'apps' | 'profile' | 'people' | 'tokens' | 'data' | 'about'
 
 const TABS: { id: TabId; label: string; icon: string; sub: string }[] = [
   { id: 'general', label: 'General', icon: 'sliders', sub: 'The address your devices use to reach this server, the name of the app and how dates look.' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', sub: 'Hear about it when a device raises an alert, stops checking in or refuses a setting.' },
   { id: 'apps', label: 'Connected apps', icon: 'layers', sub: 'Pocket Weather, to pick a clock’s place and time zone from your places.' },
-  { id: 'firmware', label: 'Firmware', icon: 'cpu', sub: 'Releases for clocks that update themselves: upload the .bin and its .sig, then update one clock or all of them.' },
   { id: 'profile', label: 'Profile', icon: 'user', sub: 'Your name, email and password.' },
   { id: 'people', label: 'People', icon: 'users', sub: 'Everyone who has an account on this box.' },
   { id: 'tokens', label: 'API & shortcuts', icon: 'key', sub: 'Personal tokens for Homepage widgets, Siri Shortcuts and scripts.' },
@@ -64,7 +62,6 @@ export default function Settings() {
             {tab === 'general' && <General />}
             {tab === 'notifications' && <Notifications />}
             {tab === 'apps' && <Integrations />}
-            {tab === 'firmware' && <FirmwareStore />}
             {tab === 'profile' && <Profile />}
             {tab === 'people' && <Users />}
             {tab === 'tokens' && <Tokens />}

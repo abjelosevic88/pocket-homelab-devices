@@ -79,7 +79,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/firmware", s.handleListFirmware)
 			r.Post("/firmware", s.handleUploadFirmware)
 			r.Delete("/firmware/{id}", s.handleDeleteFirmware)
-			r.Post("/firmware/{id}/update-all", s.handleUpdateAll)
+			r.Post("/firmware/{id}/update", s.handleUpdateDevices)
+			r.Post("/firmware/{id}/update-all", s.handleUpdateDevices) // 0.6: same, without device_ids
 			r.Get("/tz", s.handlePosixTZ)
 
 			// Pocket Weather: a clock's place

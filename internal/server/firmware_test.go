@@ -37,6 +37,7 @@ func (a *app) upload(auth string, files map[string][]byte) (int, map[string]any)
 		fw, _ := mw.CreateFormFile("files", name)
 		_, _ = fw.Write(b)
 	}
+	_ = mw.WriteField("kind", "ntp-clock")
 	_ = mw.Close()
 	req, _ := http.NewRequest("POST", a.url+"/api/v1/firmware", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -273,5 +274,57 @@ func TestOTAUpdateAll(t *testing.T) {
 	}
 	if c1.FW != "0.1.2" || c1.OTA.Slot != "ota_1" {
 		t.Fatalf("sim after the update: %s %+v", c1.FW, c1.OTA)
+	}
+}
+
+func TestOTAUpdateChosenDevices(t *testing.T) {
+	a := newApp(t, nil)
+	n := "apx-ntp-clock-0.1.2"
+	_, m := a.upload(a.alice, map[string][]byte{n + ".bin": fakeApp("0.1.2", 4096), n + ".bin.sig": fakeSig()})
+	fid := int(num(m, "id"))
+	if l := a.expectList(a.alice, "/api/v1/firmware?kind=ntp-clock"); len(l) != 1 {
+		t.Fatalf("list of the kind: %v", l)
+	}
+	if l := a.expectList(a.alice, "/api/v1/firmware?kind=smart-plug"); len(l) != 0 {
+		t.Fatalf("a plug sees clock firmware: %v", l)
+	}
+	id1, _, c1, cl1 := a.addClock(a.alice, "B1B2C3D4E5F1")
+	id2, _, c2, cl2 := a.addClock(a.alice, "B1B2C3D4E5F2")
+	id3, _, c3, cl3 := a.addClock(a.alice, "B1B2C3D4E5F3")
+	c3.FW = "0.1.2"
+	a.sync(cl1, c1)
+	a.sync(cl2, c2)
+	a.sync(cl3, c3)
+	path := fmt.Sprintf("/api/v1/firmware/%d/update", fid)
+
+	// only the chosen one
+	out := a.ok(a.alice, "POST", path, map[string]any{"confirm": true, "device_ids": []int64{id2}})
+	if q := out["queued"].([]any); len(q) != 1 || num(q[0].(map[string]any), "id") != float64(id2) {
+		t.Fatalf("chosen: %v", out)
+	}
+	// the same version only with force
+	out = a.ok(a.alice, "POST", path, map[string]any{"dry_run": true, "device_ids": []int64{id3}})
+	if len(out["queued"].([]any)) != 0 {
+		t.Fatalf("same version without force: %v", out)
+	}
+	out = a.ok(a.alice, "POST", path, map[string]any{"confirm": true, "force": true, "device_ids": []int64{id1, id3}})
+	if len(out["queued"].([]any)) != 2 {
+		t.Fatalf("forced: %v", out)
+	}
+	// someone else's device
+	bobClock, _, _, _ := a.addClock(a.bob, "B1B2C3D4E5F9")
+	a.expect(404, a.alice, "POST", path, map[string]any{"confirm": true, "device_ids": []int64{bobClock}})
+	// a kind that does not update itself
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("kind", "smart-plug")
+	_ = mw.Close()
+	req, _ := http.NewRequest("POST", a.url+"/api/v1/firmware", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+a.alice)
+	res, _ := http.DefaultClient.Do(req)
+	res.Body.Close()
+	if res.StatusCode != 400 {
+		t.Fatalf("firmware for a plug: %d", res.StatusCode)
 	}
 }

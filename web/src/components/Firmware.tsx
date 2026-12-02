@@ -1,13 +1,14 @@
 // Firmware updates (OTA): the store of releases (Settings → Firmware) and the
 // firmware card of a device that updates itself.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, ApiError, V1 } from '../lib/api'
 import { useApp } from '../lib/app-context'
 import { fmtBytes, ago } from '../lib/format'
 import { when } from '../lib/devices'
-import type { Command, DeviceDetail, Firmware, Kind, OtaState, UpdateAllResult } from '../lib/types'
+import type { Command, DeviceDetail, Firmware, Kind, OtaState } from '../lib/types'
 import { Icon } from './icons'
-import { Confirm, Empty, Field, Loading, Modal, Spinner, useAsync, useToast } from './ui'
+import { Confirm, Field, Modal, Spinner, useAsync, useToast } from './ui'
 import { Select } from './Select'
 
 /** Compares the numbers of two versions ("0.1.2", "v0.1.10-dirty"); null when either has none. */
@@ -36,7 +37,7 @@ export function FirmwareCard({ d, kind, reload }: { d: DeviceDetail; kind: Kind;
   const dev = d.device
   const ota = otaOf(d)
   const fw = fwOf(d)
-  const { data: store, reload: reloadStore } = useAsync(() => api.get<Firmware[]>(`${V1}/firmware`), [])
+  const { data: store, reload: reloadStore } = useAsync(() => api.get<Firmware[]>(`${V1}/firmware?kind=${encodeURIComponent(kind.id)}`), [kind.id])
   const { data: cmds, reload: reloadCmds } = useAsync(() => api.get<Command[]>(`${V1}/devices/${dev.id}/commands?limit=20`), [dev.id, dev.last_seen_at, dev.queued])
   const [open, setOpen] = useState(false)
   const releases = useMemo(() => releasesFor(store || [], kind.id), [store, kind.id])
@@ -50,15 +51,17 @@ export function FirmwareCard({ d, kind, reload }: { d: DeviceDetail; kind: Kind;
   else if (ota.key === false) why = 'This firmware has no signing key built in, so it refuses every update.'
   else if (busy) why = 'It is updating right now.'
   else if (onWay) why = 'An update is on its way.'
-  else if (store && releases.length === 0) why = 'No firmware in the store yet: upload one under Settings → Firmware.'
+  else if (store && releases.length === 0) why = `No firmware for ${kind.name} yet: upload one on the Firmware page.`
   return (
     <section className="card fw-card">
       <div className="card-head">
         <h3><Icon name="cpu" size={16} />Firmware</h3>
+        <span className="grow" />
+        <Link to={`/firmware/${kind.id}`} className="btn ghost sm">All {kind.name} firmware</Link>
         <button type="button" className="btn sm" disabled={!!why} title={why || undefined} onClick={() => { reloadStore(); setOpen(true) }}><Icon name="download" size={14} />Update firmware</button>
       </div>
       <dl className="set-dl">
-        <div><dt>Running</dt><dd className="mono">{fw || '—'}{newer && !busy && <span className="tag info fw-newer">{newer.version} in the store</span>}</dd></div>
+        <div><dt>Running</dt><dd className="mono">{fw || '—'}{newer && !busy && <span className="tag info fw-newer">{newer.version} available</span>}</dd></div>
         <div><dt>Slot</dt><dd className="mono">{ota?.slot || '—'}</dd></div>
         <div><dt>Update</dt><dd><OtaLine ota={ota} /></dd></div>
         {last && <div><dt>Last sent</dt><dd><span className="muted small">{String(last.args.version || '')} · {last.state === 'queued' ? 'waiting for the next check-in' : last.state === 'sent' ? 'sent, no answer yet' : last.state === 'cancelled' ? 'withdrawn' : last.result || last.state}{last.args.force ? ' · forced' : ''} · {ago(last.created_at)}</span></dd></div>}
@@ -69,7 +72,7 @@ export function FirmwareCard({ d, kind, reload }: { d: DeviceDetail; kind: Kind;
   )
 }
 
-function OtaLine({ ota }: { ota?: OtaState }) {
+export function OtaLine({ ota }: { ota?: OtaState }) {
   if (!ota) return <span className="muted">not reported</span>
   return (
     <span className="ota-line">
@@ -125,29 +128,27 @@ export function otaArgs(c: Command): string {
   return [a.version, a.url, a.force ? 'forced' : ''].filter(Boolean).join(' · ')
 }
 
-// ---- the store (Settings → Firmware) ----
+// ---- releases of one kind (the Firmware page) ----
 
-export function FirmwareStore() {
+export function ReleasesCard({ kind, list, reload }: { kind: Kind; list: Firmware[]; reload: () => void }) {
   const { user } = useApp()
   const { toast } = useToast()
   const admin = user?.role === 'admin'
-  const { data, error, reload } = useAsync(() => api.get<Firmware[]>(`${V1}/firmware`), [])
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState(false)
   const [del, setDel] = useState<Firmware | null>(null)
-  const [all, setAll] = useState<{ f: Firmware; plan: UpdateAllResult } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { if (!drag) return; const off = () => setDrag(false); window.addEventListener('dragend', off); return () => window.removeEventListener('dragend', off) }, [drag])
-
   const send = async (files: File[]) => {
     const fd = new FormData()
+    fd.append('kind', kind.id)
     files.forEach(f => fd.append('files', f, f.name))
     setBusy(true)
     try {
       const res = await fetch(`${V1}/firmware`, { method: 'POST', body: fd, credentials: 'same-origin' })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new ApiError(res.status, j.error || res.statusText, j)
-      toast(`Stored ${j.file} (${j.version})`)
+      toast(`Stored ${j.file} (${j.version}) for ${kind.name}`)
       reload()
     } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false); if (input.current) input.current.value = '' }
   }
@@ -155,75 +156,32 @@ export function FirmwareStore() {
     setDel(null)
     try { await api.del(`${V1}/firmware/${f.id}`); toast(`Deleted ${f.file}`); reload() } catch (e) { toast((e as Error).message, 'err') }
   }
-  const planAll = async (f: Firmware) => {
-    try { setAll({ f, plan: await api.post<UpdateAllResult>(`${V1}/firmware/${f.id}/update-all`, { dry_run: true }) }) } catch (e) { toast((e as Error).message, 'err') }
-  }
-  const runAll = async (force: boolean) => {
-    if (!all) return
-    const f = all.f
-    setAll(null)
-    try {
-      const r = await api.post<UpdateAllResult>(`${V1}/firmware/${f.id}/update-all`, { confirm: true, force })
-      toast(r.queued.length ? `${f.version} goes to ${r.queued.map(x => x.name).join(', ')}` : 'No device needed it')
-      window.dispatchEvent(new CustomEvent('pdev:changed'))
-    } catch (e) { toast((e as Error).message, 'err') }
-  }
-  if (error) return <div className="callout danger"><Icon name="alert" size={15} /><span>{error}</span></div>
-  if (!data) return <Loading />
   return (
-    <div className="stack loose">
-      {admin && (
-        <section className={`set-section fw-drop ${drag ? 'is-drag' : ''}`} onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-          onDrop={e => { e.preventDefault(); setDrag(false); send(Array.from(e.dataTransfer.files)) }}>
-          <div className="set-section-head"><h3><Icon name="upload" size={16} />Upload a release</h3></div>
-          <div className="set-section-body">
-            <p className="muted">Choose or drop both files together: <code>&lt;name&gt;.bin</code> and <code>&lt;name&gt;.bin.sig</code> (from <code>scripts/ota-sign.py</code>). They are kept byte for byte; the clock checks the signature itself with the key built into its firmware.</p>
-            <label className="btn primary mt">{busy ? <Spinner /> : <Icon name="upload" size={15} />}{busy ? 'Uploading…' : 'Choose .bin and .bin.sig…'}
-              <input ref={input} type="file" multiple accept=".bin,.sig,application/octet-stream,text/plain" hidden disabled={busy} onChange={e => e.target.files && send(Array.from(e.target.files))} />
-            </label>
-          </div>
-        </section>
-      )}
-      {data.length === 0 ? <Empty title="No firmware yet" icon="cpu">{admin ? 'Upload a release above.' : 'An admin uploads releases here.'}</Empty> : (
-        <section className="set-section fw-list-sec">
-          <div className="set-section-head"><h3><Icon name="archive" size={16} />Releases</h3></div>
-          <div className="fw-list">
-            {data.map(f => (
-              <div key={f.id} className="fw-row">
-                <div className="grow">
-                  <div><b className="mono">{f.version}</b> <span className="muted small">{f.project}</span></div>
-                  <div className="muted small"><a href={`/fw/${encodeURIComponent(f.file)}`} className="mono">{f.file}</a> · {fmtBytes(f.size)} · <a href={`/fw/${encodeURIComponent(f.file)}.sig`}>.sig</a></div>
-                  <div className="muted small mono wrap-any" title="SHA-256 of the .bin">sha256 {f.sha256}</div>
-                  <div className="muted small">{f.uploaded_by ? `${f.uploaded_by}, ` : ''}{when(f.uploaded_at)}</div>
-                </div>
-                <div className="row">
-                  <button type="button" className="btn sm" onClick={() => planAll(f)} title="Every clock on an older version gets it at its next check-in">Update all clocks…</button>
-                  {admin && <button type="button" className="btn ghost sm icon-only" aria-label="Delete" title="Delete" onClick={() => setDel(f)}><Icon name="trash" size={14} /></button>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {del && <Confirm title={`Delete ${del.file}?`} confirmLabel="Delete" message="Both files are removed and no longer served. A clock in the middle of downloading it fails and keeps its old firmware." onCancel={() => setDel(null)} onConfirm={() => remove(del)} />}
-      {all && <UpdateAllDialog f={all.f} plan={all.plan} onClose={() => setAll(null)} onRun={runAll} />}
-    </div>
-  )
-}
-
-function UpdateAllDialog({ f, plan, onClose, onRun }: { f: Firmware; plan: UpdateAllResult; onClose: () => void; onRun: (force: boolean) => void }) {
-  return (
-    <Modal title={`Update all clocks to ${f.version}`} onClose={onClose} footer={<>
-      <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="button" className="btn primary" disabled={plan.queued.length === 0} onClick={() => onRun(false)}>Update {plan.queued.length === 1 ? 'one clock' : `${plan.queued.length} clocks`}</button>
-    </>}>
-      <div className="stack">
-        {plan.queued.length > 0
-          ? <p>{plan.queued.map(x => <span key={x.id} className="tag">{x.name} <span className="muted mono">{x.fw}</span></span>)}</p>
-          : <p className="muted">No clock runs an older version, or every one is busy.</p>}
-        {plan.skipped.length > 0 && <div className="muted small">Left out: {plan.skipped.map(x => `${x.name} (${x.why})`).join('; ')}</div>}
-        <div className="callout warn"><Icon name="rotate" size={15} /><div>Each clock restarts into the new firmware at its next check-in. One that cannot reach this server goes back to its old slot by itself.</div></div>
+    <section className={`card fw-releases ${drag ? 'is-drag' : ''}`} onDragOver={admin ? e => { e.preventDefault(); setDrag(true) } : undefined} onDragLeave={() => setDrag(false)}
+      onDrop={admin ? e => { e.preventDefault(); setDrag(false); send(Array.from(e.dataTransfer.files)) } : undefined}>
+      <div className="card-head">
+        <h3><Icon name="archive" size={16} />Releases</h3>
+        <span className="grow" />
+        {admin && <label className="btn sm primary">{busy ? <Spinner /> : <Icon name="upload" size={14} />}{busy ? 'Uploading…' : 'Upload .bin + .sig'}
+          <input ref={input} type="file" multiple accept=".bin,.sig,application/octet-stream,text/plain" hidden disabled={busy} onChange={e => e.target.files && send(Array.from(e.target.files))} />
+        </label>}
       </div>
-    </Modal>
+      {admin && <p className="muted small fw-hint">Choose or drop both files together: <code>&lt;name&gt;.bin</code> and <code>&lt;name&gt;.bin.sig</code>. They are kept byte for byte; the device checks the signature itself.</p>}
+      {list.length === 0 ? <p className="muted fw-empty">No firmware for {kind.name} yet.{!admin && ' An admin uploads it here.'}</p> : (
+        <div className="fw-list">
+          {list.map((f, i) => (
+            <div key={f.id} className="fw-row">
+              <div className="grow">
+                <div><b className="mono">{f.version}</b>{i === 0 && <span className="tag info fw-newer">newest</span>} <span className="muted small">{f.project}</span></div>
+                <div className="muted small"><a href={`/fw/${encodeURIComponent(f.file)}`} className="mono">{f.file}</a> · {fmtBytes(f.size)} · <a href={`/fw/${encodeURIComponent(f.file)}.sig`}>.sig</a> · {f.uploaded_by ? `${f.uploaded_by}, ` : ''}{when(f.uploaded_at)}</div>
+                <div className="muted small mono wrap-any" title="SHA-256 of the .bin">sha256 {f.sha256}</div>
+              </div>
+              {admin && <button type="button" className="btn ghost sm icon-only" aria-label="Delete" title="Delete" onClick={() => setDel(f)}><Icon name="trash" size={14} /></button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {del && <Confirm title={`Delete ${del.file}?`} confirmLabel="Delete" message="Both files are removed and no longer served. A device in the middle of downloading it fails and keeps its old firmware." onCancel={() => setDel(null)} onConfirm={() => remove(del)} />}
+    </section>
   )
 }

@@ -13,6 +13,7 @@ import Login from './pages/Login'
 import Devices from './pages/Devices'
 import DevicePage from './pages/Device'
 import Settings from './pages/Settings'
+import FirmwarePage from './pages/Firmware'
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { status, user } = useApp()
@@ -32,6 +33,7 @@ function App() {
       <Route element={<Gate><ErrorBoundary where="devices"><Layout /></ErrorBoundary></Gate>}>
         <Route path="/" element={<Devices />} />
         <Route path="/devices/:id" element={<DevicePage />} />
+        <Route path="/firmware/:kind?" element={<FirmwarePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

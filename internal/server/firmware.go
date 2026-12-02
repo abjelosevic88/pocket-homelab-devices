@@ -170,13 +170,45 @@ func requestBase(r *http.Request) string {
 
 // ---- the store (admin) ----
 
+// handleListFirmware lists the releases, of one kind with ?kind=.
 func (s *Server) handleListFirmware(w http.ResponseWriter, r *http.Request) {
 	fs, err := s.store.ListFirmware(r.Context())
 	if err != nil {
 		s.fail(w, err, "firmware")
 		return
 	}
+	if k := r.URL.Query().Get("kind"); k != "" {
+		out := []store.Firmware{}
+		for _, f := range fs {
+			if f.Kind == k {
+				out = append(out, f)
+			}
+		}
+		fs = out
+	}
 	writeJSON(w, http.StatusOK, fs)
+}
+
+// otaKind is the kind a release is for: the form field "kind" (a kind that
+// updates itself), or the only such kind when there is one.
+func otaKind(id string) (*kinds.Kind, error) {
+	var ota []*kinds.Kind
+	for _, k := range kinds.All() {
+		if k.OTA {
+			ota = append(ota, k)
+		}
+	}
+	if id == "" {
+		if len(ota) == 1 {
+			return ota[0], nil
+		}
+		return nil, errors.New("say which kind of device the firmware is for (kind)")
+	}
+	k, ok := kinds.Get(id)
+	if !ok || !k.OTA {
+		return nil, fmt.Errorf("%q is not a kind of device that updates itself", id)
+	}
+	return k, nil
 }
 
 func (s *Server) handleUploadFirmware(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +218,11 @@ func (s *Server) handleUploadFirmware(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
 	if err := r.ParseMultipartForm(4 << 20); err != nil {
 		writeErr(w, http.StatusBadRequest, "send the two files <name>.bin and <name>.bin.sig (together at most 4 MiB)")
+		return
+	}
+	k, err := otaKind(strings.TrimSpace(r.FormValue("kind")))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	var binH, sigH *multipart.FileHeader
@@ -272,14 +309,7 @@ func (s *Server) handleUploadFirmware(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256(bin)
-	k := "ntp-clock"
-	for _, x := range kinds.All() {
-		if x.OTA {
-			k = x.ID
-			break
-		}
-	}
-	f := &store.Firmware{Kind: k, Name: name, Version: version, Project: project, Size: int64(len(bin)), SHA256: hex.EncodeToString(sum[:]),
+	f := &store.Firmware{Kind: k.ID, Name: name, Version: version, Project: project, Size: int64(len(bin)), SHA256: hex.EncodeToString(sum[:]),
 		SigSize: int64(len(sig)), UploadedBy: actorName(ctx)}
 	if err := s.store.AddFirmware(ctx, f); err != nil {
 		_ = os.Remove(binPath)
@@ -291,7 +321,7 @@ func (s *Server) handleUploadFirmware(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "firmware")
 		return
 	}
-	s.log.Info("firmware stored", "name", f.File, "version", version, "size", f.Size, "by", f.UploadedBy)
+	s.log.Info("firmware stored", "kind", f.Kind, "name", f.File, "version", version, "size", f.Size, "by", f.UploadedBy)
 	writeJSON(w, http.StatusCreated, f)
 }
 
@@ -520,10 +550,12 @@ func (s *Server) pickFirmware(ctx context.Context, k *kinds.Kind, id int64) (*st
 	return nil, errors.New("no firmware for " + k.Name + " in the store yet: upload one under Settings → Firmware")
 }
 
-// handleUpdateAll queues the release for each of the person's devices of its
-// kind that run an older version: one command each, none for a device that
-// is updating or already has one on its way.
-func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
+// handleUpdateDevices queues a release for the person's devices of its kind:
+// {"device_ids":[…], "force":bool, "confirm":true} or "dry_run":true to see
+// what would happen. No device_ids = every one on an older version. One
+// command each; none for a device that is updating, has an update on its way,
+// cannot update itself, or (without force) already runs that version or newer.
+func (s *Server) handleUpdateDevices(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	uid := actorID(ctx)
 	if linkApp(ctx) != "" {
@@ -531,9 +563,10 @@ func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Force   bool `json:"force"`
-		Confirm bool `json:"confirm"`
-		DryRun  bool `json:"dry_run"`
+		DeviceIDs []int64 `json:"device_ids"`
+		Force     bool    `json:"force"`
+		Confirm   bool    `json:"confirm"`
+		DryRun    bool    `json:"dry_run"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
@@ -553,6 +586,20 @@ func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "devices")
 		return
 	}
+	picked := map[int64]bool{}
+	for _, id := range in.DeviceIDs {
+		picked[id] = true
+	}
+	mine := map[int64]bool{}
+	for _, d := range ds {
+		mine[d.ID] = true
+	}
+	for id := range picked {
+		if !mine[id] {
+			writeErr(w, http.StatusNotFound, "some of those devices are not yours or no longer exist")
+			return
+		}
+	}
 	type row struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
@@ -565,18 +612,26 @@ func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
 	}{[]row{}, []row{}}
 	for i := range ds {
 		d := &ds[i]
+		if len(picked) > 0 && !picked[d.ID] {
+			continue
+		}
 		k, ok := kinds.Get(d.Kind)
-		if !ok || d.Kind != f.Kind || d.Demo {
+		if !ok || d.Demo {
 			continue
 		}
 		_, fw := otaOf(d.Status)
 		rw := row{ID: d.ID, Name: d.Name, FW: fw}
-		if c, ok := compareVersions(fw, f.Version); !ok {
-			rw.Why = "its version is not known"
-		} else if c >= 0 {
+		c, known := compareVersions(fw, f.Version)
+		switch {
+		case d.Kind != f.Kind:
+			rw.Why = "this firmware is for another kind of device"
+		case !in.Force && known && c >= 0:
 			rw.Why = "already on " + fw
-		} else if why, _ := s.otaBlock(ctx, d, k); why != "" {
-			rw.Why = why
+		case !in.Force && !known && len(in.DeviceIDs) == 0:
+			rw.Why = "its version is not known"
+		}
+		if rw.Why == "" {
+			rw.Why, _ = s.otaBlock(ctx, d, k)
 		}
 		if rw.Why != "" {
 			out.Skipped = append(out.Skipped, rw)

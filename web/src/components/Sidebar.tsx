@@ -15,6 +15,7 @@ export function Sidebar({ onCreate, onNavigate, devices }: { onCreate: (k: Creat
   const alerting = list.filter(d => d.alerts.length > 0).length
   const nav: { to: string; label: string; icon: string; end?: boolean; count?: string }[] = [
     { to: '/', label: 'All devices', icon: 'cpu', end: true, count: list.length ? String(list.length) : undefined },
+    { to: '/firmware', label: 'Firmware', icon: 'package' },
   ]
   // devices grouped by place, places in order of first appearance (the list is sorted by name)
   const places: [string, Device[]][] = []

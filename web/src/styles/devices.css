@@ -359,3 +359,32 @@ form.grid, div.grid { display: grid; }
 .fw-drop .set-section-head h3, .fw-list-sec .set-section-head h3 { display: inline-flex; align-items: center; gap: 8px; }
 .fw-newer { font-family: var(--font); }
 .fw-row { padding: 12px 18px; }
+
+/* Firmware page */
+.fw-page { display: flex; flex-direction: column; gap: 16px; }
+.fw-kind-head { display: flex; align-items: center; gap: 12px; }
+.fw-kind-head h3 { font-size: 16px; margin: 0; }
+.fw-kind-head p { margin: 2px 0 0; }
+.fw-releases .card-head h3, .fw-devices .card-head h3 { display: inline-flex; align-items: center; gap: 8px; }
+.fw-releases.is-drag { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.fw-hint, .fw-empty { margin: 0 0 8px; }
+.fw-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 12px; }
+.fw-bar .field { min-width: 220px; margin: 0; }
+.fw-bar .check-row { padding-bottom: 9px; }
+.fw-pick { display: inline-flex; gap: 6px; align-items: center; padding-bottom: 9px; }
+.fw-table { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.fw-tr { display: grid; grid-template-columns: 34px minmax(160px, 2fr) 1.1fr .7fr 2fr 1.1fr; gap: 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--border); cursor: pointer; }
+.fw-tr:first-child { border-top: 0; }
+.fw-th { cursor: default; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); }
+.fw-tr.is-on { background: var(--accent-soft); }
+.fw-tr.is-off { cursor: default; }
+.fw-tr.is-off .fw-name b { color: var(--muted); }
+.fw-name { min-width: 0; }
+.fw-cmp { margin-left: 6px; font-family: var(--font); }
+.fw-foot { display: flex; align-items: center; gap: 12px; padding-top: 14px; }
+.fw-plan { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 767px) {
+  .fw-th { display: none; }
+  .fw-tr { grid-template-columns: 30px 1fr 1fr; }
+  .fw-tr > span:nth-child(n+3) { grid-column: 2 / -1; }
+}

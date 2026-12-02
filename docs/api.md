@@ -35,10 +35,10 @@ The devices themselves use one endpoint with their own token: `POST /api/v1/devi
 
 | | |
 |---|---|
-| `GET /firmware` | The releases: `name`, `file`, `version` (from the app description in the .bin), `project`, `size`, `sha256`, `uploaded_by`, `uploaded_at` |
-| `POST /firmware` | Admins. multipart with the two files `<name>.bin` and `<name>.bin.sig` (any field names). The .bin starts with 0xE9, at most 1.9 MiB, with an ESP-IDF app description; the .sig is one line of base64, 90 to 100 characters. Kept byte for byte; a name already stored is 409. |
+| `GET /firmware?kind=` | The releases (of one kind with `kind`): `name`, `file`, `version` (from the app description in the .bin), `project`, `size`, `sha256`, `uploaded_by`, `uploaded_at` |
+| `POST /firmware` | Admins. multipart with `kind` (a kind that updates itself, e.g. `ntp-clock`; may be left out while there is only one) and the two files `<name>.bin` and `<name>.bin.sig` (any field names). The .bin starts with 0xE9, at most 1.9 MiB, with an ESP-IDF app description; the .sig is one line of base64, 90 to 100 characters. Kept byte for byte; a name already stored is 409. |
 | `DELETE /firmware/{id}` | Admins. Removes both files. |
-| `POST /firmware/{id}/update-all` | `{"confirm":true,"force":false}` or `{"dry_run":true}` → `{queued:[…], skipped:[{name, why}]}`: your devices of that kind on an older version get one `ota_update` each; busy ones and ones with an update on its way are skipped. |
+| `POST /firmware/{id}/update` | `{"device_ids":[4,7],"force":false,"confirm":true}` or `"dry_run":true` → `{queued:[…], skipped:[{name, why}]}`. Without `device_ids`: all your devices of the release's kind on an older version. One `ota_update` each; skipped: another kind, busy, an update already on its way, no `ota` / no key, and (without `force`) the same or a newer version. (`/update-all` is the same.) |
 | `GET /fw/<name>.bin`, `GET /fw/<name>.bin.sig` | **No login.** For devices: `application/octet-stream` / `text/plain`, always a `Content-Length`, no compression, no redirect, plain http as well as https. HEAD works too. |
 
 ## Pocket Weather
