@@ -88,7 +88,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
     )
   }
   const subs = new Set((kind?.readings || []).map(r => r.sub).filter(Boolean) as string[])
-  const readingTiles = (kind?.readings || []).filter(r => r.key !== 'rssi' && !subs.has(r.key) && dev.readings[r.key] !== undefined)
+  const readingTiles = (kind?.readings || []).filter(r => r.key !== 'rssi' && !(kind?.presses && r.key === 'press') && !subs.has(r.key) && dev.readings[r.key] !== undefined)
   const alertReadings = new Set(dev.alerts.map(a => kind?.alerts.find(x => x.id === a.id)?.reading))
   const tiles: { key: string; label: string; value: React.ReactNode; sub?: React.ReactNode; icon: string; tone?: string }[] = [
     ...readingTiles.map(r => {
@@ -97,10 +97,10 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
       return { key: r.key, label: r.label, value: fmtReading(r, v), sub: sub && dev.readings[sub.key] !== undefined && dev.readings[sub.key] !== '' ? `${sub.label}: ${fmtReading(sub, dev.readings[sub.key])}` : undefined, icon: r.icon || 'dot', tone: alertReadings.has(r.key) ? 'bad' : r.type === 'bool' && v ? 'on' : '' }
     }),
     kind?.presses
-      ? { key: '_seen', label: 'Last press', value: seenLabel(dev), sub: 'off between presses', icon: 'hand' }
+      ? { key: '_seen', label: 'Last press', value: seenLabel(dev), sub: dev.readings.press === undefined ? 'off between presses' : `${dev.readings.press ? 'long' : 'short'} press · off between presses`, icon: 'hand' }
       : { key: '_seen', label: 'Last check-in', value: seenLabel(dev), sub: dev.state === 'online' ? `every ${fmtEvery(pollEvery(d, kind))}` : 'offline', icon: 'refresh', tone: dev.state === 'online' ? 'ok' : 'bad' },
     { key: '_wifi', label: 'WiFi signal', value: sig.label, sub: s.rssi !== undefined ? `${s.rssi} dBm · ${s.ssid || ''}` : '—', icon: 'wifi', tone: sig.bars <= 1 && s.rssi !== undefined ? 'bad' : '' },
-    { key: '_up', label: 'Running for', value: fmtUptime(s.uptime_s), sub: s.reset_reason || '', icon: 'power' },
+    ...(kind?.presses ? [] : [{ key: '_up', label: 'Running for', value: fmtUptime(s.uptime_s), sub: s.reset_reason || '', icon: 'power' }]),
     { key: '_fw', label: 'Firmware', value: s.fw || '—', sub: kind?.name, icon: 'cpu' },
     { key: '_ip', label: 'Address', value: s.ip || dev.last_ip || '—', sub: dev.last_ip && s.ip !== dev.last_ip ? `seen from ${dev.last_ip}` : 'on your network', icon: 'globe' },
   ]

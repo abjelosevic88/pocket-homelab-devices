@@ -8,6 +8,7 @@ import type { BatteryPoint, DeviceDetail, Kind, Press, PressAction, PressConfig,
 import { Icon } from './icons'
 import { Field, Loading, Segmented, Spinner, Switch, useAsync, useToast } from './ui'
 import { LineChart } from './Chart'
+import { Select } from './Select'
 
 const LED_COLOR: Record<string, string> = { green: 'var(--success)', red: 'var(--danger)', orange: 'var(--warning)', off: 'var(--border-strong)' }
 
@@ -64,7 +65,7 @@ function BatteryTrend({ id }: { id: number }) {
   const useMV = useMemo(() => !!data && data.some(p => p.mv != null), [data])
   const pts = (data || []).map(p => ({ x: p.at, y: useMV ? p.mv ?? null : p.pct ?? null }))
   return (
-    <section className="card">
+    <section className="card press-trend">
       <div className="card-head"><h3><Icon name="battery" size={16} />Battery</h3><span className="grow" />
         <Segmented size="sm" value={days} onChange={setDays} label="Period" options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} />
       </div>
@@ -89,7 +90,7 @@ function ActionEditor({ value, onChange, onTest, testing }: { value: PressAction
         options={[{ value: 'none', label: 'Only log it' }, { value: 'webhook', label: 'Call a webhook' }]} />
       {hook && <>
         <div className="press-url">
-          <Field label="Method" group><select value={value.method || 'POST'} onChange={e => set({ method: e.target.value })}>{['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map(m => <option key={m}>{m}</option>)}</select></Field>
+          <Field label="Method" group><Select value={value.method || 'POST'} onChange={m => set({ method: m })} ariaLabel="Method" options={['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map(m => ({ value: m, label: m }))} /></Field>
           <Field label="Address" group><input value={value.url || ''} onChange={e => set({ url: e.target.value })} placeholder="http://homeassistant.local:8123/api/webhook/door" spellCheck={false} /></Field>
         </div>
         <Field label="Header (optional)" help="One line, e.g. Authorization: Bearer abc"><input value={value.header || ''} onChange={e => set({ header: e.target.value })} placeholder="Name: value" spellCheck={false} /></Field>
@@ -98,16 +99,27 @@ function ActionEditor({ value, onChange, onTest, testing }: { value: PressAction
         <Field label="Wait for the webhook" help="200 to 2000 ms. The button waits with its WiFi on, so keep it short."><span className="num-field"><input type="number" min={200} max={2000} step={100} value={value.timeout_ms || 1500} onChange={e => set({ timeout_ms: Number(e.target.value) })} /><span className="muted small">ms</span></span></Field>
       </>}
       <div className="press-leds">
-        <Field label="LED when it worked" group><select value={value.ok_led || ''} onChange={e => set({ ok_led: e.target.value })}><option value="">green</option><option value="orange">orange</option><option value="red">red</option><option value="off">off</option></select></Field>
-        <Field label="" group><select value={value.ok_pattern || ''} onChange={e => set({ ok_pattern: e.target.value })} aria-label="Pattern when it worked"><option value="">solid</option><option value="blink">blinking</option></select></Field>
-        {hook && <>
-          <Field label="LED when it failed" group><select value={value.fail_led || ''} onChange={e => set({ fail_led: e.target.value })}><option value="">red</option><option value="orange">orange</option><option value="off">off</option></select></Field>
-          <Field label="" group><select value={value.fail_pattern || ''} onChange={e => set({ fail_pattern: e.target.value })} aria-label="Pattern when it failed"><option value="">solid</option><option value="blink">blinking</option></select></Field>
-        </>}
-        <Field label="For" group><span className="num-field"><input type="number" min={0} max={10000} step={100} value={value.ms || 0} onChange={e => set({ ms: Number(e.target.value) })} /><span className="muted small">ms</span></span></Field>
+        <LedRow title={hook ? 'LED when it worked' : 'LED'} led={value.ok_led || ''} pattern={value.ok_pattern || ''} def="green" onChange={(l, p) => set({ ok_led: l, ok_pattern: p })} />
+        {hook && <LedRow title="LED when it failed" led={value.fail_led || ''} pattern={value.fail_pattern || ''} def="red" onChange={(l, p) => set({ fail_led: l, fail_pattern: p })} />}
+        <div className="led-row"><span className="led-row-title">Show it for</span><span className="num-field"><input type="number" min={0} max={10000} step={100} value={value.ms || 0} onChange={e => set({ ms: Number(e.target.value) })} /><span className="muted small">ms</span></span><span className="muted small">0 = the button's own “Show the result for”</span></div>
       </div>
-      <p className="muted small">"For" 0 = the button's own setting (Show the result for).</p>
       {hook && <div className="row"><button type="button" className="btn sm" disabled={testing || !value.url} onClick={onTest}>{testing ? <Spinner /> : <Icon name="send" size={14} />}Try it now</button><span className="muted small">Calls the webhook once with the last press, logs nothing.</span></div>}
+    </div>
+  )
+}
+
+const LEDS = ['green', 'orange', 'red', 'off']
+
+/** One LED choice: colour and solid / blinking, as segmented buttons. "" = the button's default. */
+function LedRow({ title, led, pattern, def, onChange }: { title: string; led: string; pattern: string; def: string; onChange: (led: string, pattern: string) => void }) {
+  const cur = led || def
+  return (
+    <div className="led-row">
+      <span className="led-row-title">{title}</span>
+      <Segmented size="sm" value={cur} label={title} onChange={v => onChange(v === def ? '' : v, pattern)}
+        options={LEDS.map(l => ({ value: l, label: <span className="led-opt"><span className="led-dot" style={{ background: LED_COLOR[l] }} />{l}</span> }))} />
+      <Segmented size="sm" value={pattern || 'solid'} label={`${title}: pattern`} onChange={v => onChange(led, v === 'solid' ? '' : v)}
+        options={[{ value: 'solid', label: 'solid' }, { value: 'blink', label: 'blinking' }]} />
     </div>
   )
 }
@@ -166,7 +178,7 @@ export function PressesTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
       <ActionCard id={dev.id} />
       {data && <PressSummary stats={data.last_30_days} />}
       <BatteryTrend id={dev.id} />
-      <section className="card">
+      <section className="card press-logcard">
         <div className="card-head"><h3><Icon name="history" size={16} />Presses</h3><span className="muted small">newest first</span></div>
         <div className="card-body flush">{!data ? <Loading /> : <PressLog presses={data.presses} kind={kind} lowMV={lowMV} />}</div>
       </section>
