@@ -74,6 +74,11 @@ func (s *Server) Router() http.Handler {
 			r.Get("/devices/{id}/readings", s.handleReadings)
 			r.Get("/devices/{id}/events", s.handleEvents)
 			r.Post("/devices/{id}/firmware", s.handleDeviceFirmware)
+			r.Get("/devices/{id}/presses", s.handlePresses)
+			r.Get("/devices/{id}/battery", s.handleBattery)
+			r.Get("/devices/{id}/press-action", s.handleGetPressAction)
+			r.Put("/devices/{id}/press-action", s.handlePutPressAction)
+			r.Post("/devices/{id}/press-action/test", s.handleTestPressAction)
 
 			// firmware store (upload and delete: admins)
 			r.Get("/firmware", s.handleListFirmware)

@@ -61,7 +61,9 @@ func (s *Server) view(ctx context.Context, d *store.Device, now time.Time) devic
 	}
 	if d.LastSeenAt != "" {
 		v.State = "offline"
-		if deviceOnline(d, now) {
+		if ok && k.Presses {
+			v.State = "asleep" // off until pressed: only "last press"
+		} else if deviceOnline(d, now) {
 			v.State = "online"
 		}
 	}

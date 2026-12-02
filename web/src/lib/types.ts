@@ -47,6 +47,7 @@ export interface Kind {
   commands: CommandDef[]
   warnings: Record<string, string>
   ota?: boolean
+  presses?: boolean
 }
 
 // ---- devices ----
@@ -60,7 +61,7 @@ export interface Device {
   first_seen_at: string; last_seen_at: string; last_ip: string; last_base: string
   status: Record<string, unknown>; config_errors: Record<string, string>
   notify_offline: boolean; demo: boolean; created_at: string; updated_at: string
-  state: 'online' | 'offline' | 'new'; pending: number; queued: number; summary: DeviceSummary
+  state: 'online' | 'offline' | 'new' | 'asleep'; pending: number; queued: number; summary: DeviceSummary
   readings: Record<string, ReadingValue>; alerts: ActiveAlert[]; icon: string; category: string; power: string
 }
 export interface SettingRowT { key: string; desired: string | null; reported: string | null; secret_set?: boolean; pending: boolean; error?: string; changed_at?: string }
@@ -78,6 +79,18 @@ export interface DeviceDetail {
 export interface Firmware { id: number; kind: string; name: string; file: string; version: string; project: string; size: number; sha256: string; sig_size: number; uploaded_by: string; uploaded_at: string }
 export interface OtaState { slot?: string; state?: 'idle' | 'busy' | 'failed'; pending?: boolean; key?: boolean; percent?: number; msg?: string }
 export interface UpdateAllResult { queued: { id: number; name: string; fw: string }[]; skipped: { id: number; name: string; fw: string; why: string }[] }
+export interface Press {
+  id: number; device_id: number; at: string; seq: number; long: boolean; held_ms: number; lost: number; restarted: boolean
+  battery_mv: number | null; battery_pct: number | null; charging: boolean | null; rssi: number | null; fw: string
+  action: string; ok: boolean; msg: string; took_ms: number; result: Record<string, unknown>
+}
+export interface PressStats { presses: number; long: number; lost: number; failed: number; since: string }
+export interface BatteryPoint { at: string; mv: number | null; pct: number | null }
+export interface PressAction {
+  type: 'none' | 'webhook'; method?: string; url?: string; header?: string; body?: string; timeout_ms?: number
+  ok_led?: string; ok_pattern?: string; fail_led?: string; fail_pattern?: string; ms?: number; msg?: string
+}
+export interface PressConfig { short: PressAction; long: PressAction | null }
 export interface Command { id: number; device_id: number; name: string; args: Record<string, unknown>; state: 'queued' | 'sent' | 'done' | 'failed' | 'cancelled'; result: string; actor: string; created_at: string; sent_at: string; done_at: string }
 export interface LogEntry { id: number; device_id: number; at: string; actor: string; action: string; key: string; old: string; new: string; detail: string }
 export type Readings = Record<string, { at: string; v: number }[]>

@@ -405,3 +405,33 @@ form.grid, div.grid { display: grid; }
   .fw-tr > span:nth-child(n+3) { font-size: 13px; }
 }
 @media (max-width: 767px) { .fw-tr.fw-th { display: none; } }
+
+/* press devices (Generic Button) */
+.dot-state.asleep { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.led-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, transparent); flex-shrink: 0; }
+.led-dot.blink { animation: led-blink .5s steps(1) infinite; }
+@keyframes led-blink { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .led-dot.blink { animation: none; outline: 2px dotted currentColor; outline-offset: 1px; } }
+.press-log { display: flex; flex-direction: column; }
+.press-tr { display: grid; grid-template-columns: 1.6fr .9fr 2fr 1.2fr .7fr .6fr; gap: 10px; align-items: center; padding: 9px 18px; border-top: 1px solid var(--border); font-size: 13.5px; }
+.press-tr:first-child { border-top: 0; }
+.press-th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); }
+.press-tr.is-bad { background: color-mix(in srgb, var(--danger-soft) 55%, transparent); }
+.press-res { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.press-flag { margin-left: 6px; }
+.press-chg { margin-left: 4px; vertical-align: -1px; color: var(--success); }
+.press-empty { padding: 14px 18px; margin: 0; }
+.press-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13.5px; }
+.press-stats span { display: inline-flex; align-items: center; gap: 5px; }
+.warn-text { color: var(--warning); }
+.press-card .card-head { align-items: center; flex-wrap: wrap; }
+.press-sub { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+.press-url { display: grid; grid-template-columns: 120px 1fr; gap: 10px; }
+.press-leds { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.press-leds .field { margin: 0; }
+@media (max-width: 767px) {
+  .press-th { display: none; }
+  .press-tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 14px; }
+  .press-tr > span:first-child { width: 100%; }
+  .press-url { grid-template-columns: 1fr; }
+}

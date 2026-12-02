@@ -143,7 +143,7 @@ function DevicesCard({ kind, releases, devices, reload }: { kind: Kind; releases
             : <p className="muted">None of the chosen devices can take it now.</p>}
           {plan.skipped.length > 0 && <div className="muted small">Left out: {plan.skipped.map(x => `${x.name} (${x.why})`).join('; ')}</div>}
           {force && <p className="small"><b>Force</b> is on: devices install it even when they already run this version or a newer one.</p>}
-          <div className="callout warn"><Icon name="rotate" size={15} /><div>Each device restarts into the new firmware at its next check-in. One that cannot reach this server goes back to its old slot by itself.</div></div>
+          <div className="callout warn"><Icon name="rotate" size={15} /><div>{kind.presses ? <>Each button takes it with its <b>next press</b> (that can take days) and stays on for up to 3 minutes while it downloads.</> : <>Each device restarts into the new firmware at its next check-in.</>} One that cannot reach this server goes back to its old slot by itself.</div></div>
         </div>
       </Modal>}
     </section>

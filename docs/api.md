@@ -31,6 +31,16 @@ The devices themselves use one endpoint with their own token: `POST /api/v1/devi
 | `GET /devices/{id}/events?before&limit` | What the device told as it happened (presses, doors, motion), newest first |
 | `POST /devices/{id}/firmware` | `{"firmware_id":3,"force":false,"confirm":true}` (`firmware_id` 0 = the highest version in the store) → queues `ota_update`. 409 when the device reports no `ota`, has no signing key, is `busy`, or already has an update on its way. Not for linked apps. |
 
+## Press devices (Generic Button)
+
+| | |
+|---|---|
+| `GET /devices/{id}/presses?before&limit` | `{presses:[{at, seq, long, held_ms, lost, restarted, battery_mv, battery_pct, charging, rssi, fw, action, ok, msg, took_ms, result}], last_30_days:{presses, long, lost, failed}}`, newest first |
+| `GET /devices/{id}/battery?days=90` | The battery of every press: `[{at, mv, pct}]`, oldest first |
+| `GET /devices/{id}/press-action` | `{short:{type, …}, long:{…} or null}` (`null` = long presses do the same) |
+| `PUT /devices/{id}/press-action` | Same shape. `type` `none` or `webhook` (`method`, `url`, `header` "Name: value", `body`, `timeout_ms` 200..2000); per action `ok_led` / `fail_led` (green, red, orange, off), `ok_pattern` / `fail_pattern` (solid, blink), `ms` (0 = the button's `result_ms`), `msg`. Fill-ins: `{device}` `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}` `{time}`. |
+| `POST /devices/{id}/press-action/test` | `{"long":false,"action":{…}}` runs an action once with the last press (or the saved one without `action`); logs nothing → `{ok, msg, took_ms, result}` |
+
 ## Firmware (OTA)
 
 | | |

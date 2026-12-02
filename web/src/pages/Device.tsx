@@ -14,8 +14,9 @@ import { checkValue, SettingControl } from '../components/SettingControl'
 import { SetupSteps } from '../components/AddDevice'
 import { LineChart } from '../components/Chart'
 import { FirmwareCard, otaArgs } from '../components/Firmware'
+import { PressesTab, PressLog, PressSummary, usePresses } from '../components/Presses'
 
-type TabId = 'overview' | 'settings' | 'commands' | 'history' | 'connection'
+type TabId = 'overview' | 'presses' | 'settings' | 'commands' | 'history' | 'connection'
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'overview', label: 'Overview', icon: 'activity' },
   { id: 'settings', label: 'Settings', icon: 'sliders' },
@@ -27,7 +28,7 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
 export default function DevicePage() {
   const { id } = useParams()
   const [sp, setSp] = useSearchParams()
-  const tab: TabId = (TABS.find(t => t.id === sp.get('tab'))?.id) || 'overview'
+  const tab: TabId = (TABS.find(t => t.id === sp.get('tab'))?.id) || (sp.get('tab') === 'presses' ? 'presses' : 'overview')
   const kinds = useKinds()
   const [d, setD] = useState<DeviceDetail | null>(null)
   const [err, setErr] = useState('')
@@ -60,8 +61,9 @@ export default function DevicePage() {
           {dev.alerts.map(a => <span key={a.id} className={`pill alert-${a.level}`}><Icon name={a.level === 'alarm' ? 'alert' : 'bell'} size={13} />{a.label}</span>)}
         </div>
       </header>
-      <div className="dev-tabs"><Tabs tabs={TABS} value={tab} onChange={go} /></div>
+      <div className="dev-tabs"><Tabs tabs={kind?.presses ? [TABS[0], { id: 'presses' as TabId, label: 'Presses', icon: 'hand' }, ...TABS.slice(1)] : TABS} value={tab} onChange={go} /></div>
       {tab === 'overview' && <Overview d={d} kind={kind} reload={load} go={go} />}
+      {tab === 'presses' && kind?.presses && <PressesTab d={d} kind={kind} />}
       {tab === 'settings' && kind && <SettingsTab d={d} kind={kind} onSaved={x => { setD(x); announceChange() }} />}
       {tab === 'commands' && kind && <CommandsTab d={d} kind={kind} />}
       {tab === 'history' && kind && <HistoryTab d={d} kind={kind} />}
@@ -94,7 +96,9 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
       const sub = r.sub ? kind?.readings.find(x => x.key === r.sub) : undefined
       return { key: r.key, label: r.label, value: fmtReading(r, v), sub: sub && dev.readings[sub.key] !== undefined && dev.readings[sub.key] !== '' ? `${sub.label}: ${fmtReading(sub, dev.readings[sub.key])}` : undefined, icon: r.icon || 'dot', tone: alertReadings.has(r.key) ? 'bad' : r.type === 'bool' && v ? 'on' : '' }
     }),
-    { key: '_seen', label: 'Last check-in', value: seenLabel(dev), sub: dev.state === 'online' ? `every ${fmtEvery(pollEvery(d, kind))}` : 'offline', icon: 'refresh', tone: dev.state === 'online' ? 'ok' : 'bad' },
+    kind?.presses
+      ? { key: '_seen', label: 'Last press', value: seenLabel(dev), sub: 'off between presses', icon: 'hand' }
+      : { key: '_seen', label: 'Last check-in', value: seenLabel(dev), sub: dev.state === 'online' ? `every ${fmtEvery(pollEvery(d, kind))}` : 'offline', icon: 'refresh', tone: dev.state === 'online' ? 'ok' : 'bad' },
     { key: '_wifi', label: 'WiFi signal', value: sig.label, sub: s.rssi !== undefined ? `${s.rssi} dBm · ${s.ssid || ''}` : '—', icon: 'wifi', tone: sig.bars <= 1 && s.rssi !== undefined ? 'bad' : '' },
     { key: '_up', label: 'Running for', value: fmtUptime(s.uptime_s), sub: s.reset_reason || '', icon: 'power' },
     { key: '_fw', label: 'Firmware', value: s.fw || '—', sub: kind?.name, icon: 'cpu' },
@@ -114,7 +118,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
           </div>
         )
       })}
-      {dev.pending > 0 && <div className="callout warn"><Icon name="hourglass" size={15} /><div>{dev.pending === 1 ? 'One change waits' : `${dev.pending} changes wait`} for the device’s next check-in{dev.state === 'offline' ? ', when it is back online' : sleepy ? ' (it runs on a battery and sleeps in between)' : ''}. <button type="button" className="linkish" onClick={() => go('settings')}>See them</button></div></div>}
+      {dev.pending > 0 && <div className="callout warn"><Icon name="hourglass" size={15} /><div>{dev.pending === 1 ? 'One change waits' : `${dev.pending} changes wait`} {kind?.presses ? <> for the next press: the button is off until then, which can take days. The answer of that press carries them; they count from the press after.</> : <> for the device’s next check-in{dev.state === 'offline' ? ', when it is back online' : sleepy ? ' (it runs on a battery and sleeps in between)' : ''}.</>} <button type="button" className="linkish" onClick={() => go('settings')}>See them</button></div></div>}
       {d.weather && d.weather.state !== 'ok' && d.weather.state !== 'demo' && <WeatherCallout w={d.weather} go={() => go('settings')} />}
       {Object.keys(dev.config_errors || {}).length > 0 && <div className="callout danger"><Icon name="alert" size={15} /><div>The device refused {Object.entries(dev.config_errors).map(([k, v]) => `${settingDef(kind, k)?.label || k} (${v})`).join(', ')} and kept its old value.</div></div>}
       <div className="tiles">
@@ -139,7 +143,8 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
       </div>
       {kind?.ota && <FirmwareCard d={d} kind={kind} reload={reload} />}
       {kind && kind.events.length > 0 && <Activity id={dev.id} kind={kind} lastSeen={dev.last_seen_at} settings={d.settings} />}
-      {kind && <History48 id={dev.id} kind={kind} />}
+      {kind?.presses && <LastPresses d={d} kind={kind} go={go} />}
+      {kind && !kind.presses && <History48 id={dev.id} kind={kind} />}
     </div>
   )
 }
@@ -298,6 +303,7 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
   }
   return (
     <div className="stack loose settings-tab">
+      {kind.presses && <div className="callout info"><Icon name="hand" size={15} /><div>The button is off between presses: a change goes out with its <b>next press</b> and counts from the press after. Until then it shows as waiting.</div></div>}
       {kind.groups.map(g => {
         const defs = kind.settings.filter(s => s.group === g.id && (advanced || !s.advanced || s.key in draft))
         if (!defs.length) return null
@@ -311,7 +317,7 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
             {g.id === 'weather' && <p className="muted small group-note">Pick a place and the name, coordinates and time zone are filled in together. A town typed into Place name gets its coordinates when you save.{!weatherOn && <> Your own places come from Pocket Weather. <CoreHint /></>}</p>}
             {g.id === 'wifi' && <p className="muted small group-note">{kind.warnings.wifi}</p>}
             {g.id === 'server' && <p className="muted small group-note">The server address and the token are typed in at the device itself; the server never changes them.</p>}
-            {defs.map(def => <SettingLine key={def.key} def={def} row={rows[def.key]} value={value(def)} draft={def.key in draft} error={errors[def.key]} busy={busy}
+            {defs.map(def => <SettingLine key={def.key} waitLabel={kind.presses ? 'Waiting for the next press' : 'Waiting for the device'} def={def} row={rows[def.key]} value={value(def)} draft={def.key in draft} error={errors[def.key]} busy={busy}
               onChange={v => set(def.key, v)} onReset={() => save({}, [def.key])} onUndo={() => { setDraft(x => { const n = { ...x }; delete n[def.key]; return n }); setErrors(x => ({ ...x, [def.key]: '' })) }} />)}
           </section>
         )
@@ -332,7 +338,8 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
   )
 }
 
-function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, onUndo }: {
+function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, onUndo, waitLabel }: {
+  waitLabel: string
   def: SettingDef; row?: DeviceDetail['settings'][number]; value: string; draft: boolean; error?: string; busy: boolean
   onChange: (v: string) => void; onReset: () => void; onUndo: () => void
 }) {
@@ -340,7 +347,7 @@ function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, o
   const differs = row && row.desired !== null && reported !== null && !def.secret && row.desired !== reported
   const meta: React.ReactNode[] = []
   if (def.reboot) meta.push(<span key="r" className="tag warn"><Icon name="rotate" size={12} />Needs a restart</span>)
-  if (row?.pending) meta.push(<span key="p" className="tag pending"><Icon name="hourglass" size={12} />Waiting for the device{differs ? ` · it has ${showValue(def, reported)}` : ''}</span>)
+  if (row?.pending) meta.push(<span key="p" className="tag pending"><Icon name="hourglass" size={12} />{waitLabel}{differs ? ` · it has ${showValue(def, reported)}` : ''}</span>)
   if (row?.error) meta.push(<span key="e" className="tag bad"><Icon name="alert" size={12} />Refused: {row.error}</span>)
   if (def.secret && row) meta.push(<span key="s" className="tag">{row.secret_set ? 'Set here' : reported === '****' ? 'Set at the device' : 'Not set'}</span>)
   const canReset = !def.locked && !def.secret && def.default_ok && !draft && (row?.desired ?? reported) !== null && (row?.desired ?? reported) !== def.default && !(def.type === 'coord' && Number(row?.desired ?? reported) === Number(def.default))
@@ -452,7 +459,8 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
   const cancel = async (c: Command) => { try { await api.del(`${V1}/devices/${dev.id}/commands/${c.id}`); reload() } catch (e) { toast((e as Error).message, 'err') } }
   return (
     <div className="stack loose">
-      <section className="card">
+      {kind.presses && <div className="callout info"><Icon name="hand" size={15} /><div>Commands go out with the button’s <b>next press</b>, in order, each once. That can take days. The button switches off right after, so it cannot confirm them: “Delivered” is all this page can know.</div></div>}
+      {everyday.length > 0 && <section className="card">
         <div className="card-head"><h3>Now</h3><span className="muted small">Reaches the device at its next check-in (every {fmtEvery(pollEvery(d, kind))})</span></div>
         <div className="cmd-list">
           {everyday.map(c => (
@@ -463,7 +471,7 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
             </div>
           ))}
         </div>
-      </section>
+      </section>}
       <section className="card danger-zone">
         <div className="card-head"><h3>Danger zone</h3></div>
         <div className="cmd-list">
@@ -484,7 +492,7 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
               return (
                 <div key={c.id} className={`cmd-hist-row st-${c.state}`}>
                   <span className={`cmd-state st-${c.state}`}>{c.state === 'queued' ? <Icon name="hourglass" size={13} /> : c.state === 'done' ? <Icon name="check" size={13} /> : c.state === 'failed' ? <Icon name="x" size={13} /> : <Icon name="send" size={13} />}</span>
-                  <span className="grow"><b>{def?.label || c.name}</b>{Object.keys(c.args || {}).length > 0 && <span className="muted"> {c.name === 'ota_update' ? otaArgs(c) : Object.values(c.args).join(', ')}</span>}<span className="muted small"> · {COMMAND_STATE[c.state]}{c.result ? ` · ${c.result}` : ''}</span></span>
+                  <span className="grow"><b>{def?.label || c.name}</b>{Object.keys(c.args || {}).length > 0 && <span className="muted"> {c.name === 'ota_update' ? otaArgs(c) : Object.values(c.args).join(', ')}</span>}<span className="muted small"> · {kind.presses && c.state === 'queued' ? 'Waiting for the next press' : kind.presses && c.state === 'sent' ? `Delivered with a press ${ago(c.sent_at)} · the button cannot confirm` : COMMAND_STATE[c.state]}{c.result ? ` · ${c.result}` : ''}</span></span>
                   <span className="muted small" title={when(c.created_at)}>{c.actor ? `${c.actor}, ` : ''}{ago(c.created_at)}</span>
                   {c.state === 'queued' && <button type="button" className="btn ghost sm" onClick={() => cancel(c)}>Withdraw</button>}
                 </div>
@@ -586,7 +594,7 @@ function ConnectionTab({ d, kind, onSaved, go }: { d: DeviceDetail; kind: Kind; 
             <button type="button" className="btn sm" onClick={() => go('settings')}>Change</button>
           </span>
         </SettingRow>}
-        <SettingRow title="Tell me when it goes offline" help="Through your notification address (Settings → Notifications)."><Switch checked={dev.notify_offline} onChange={v => save({ notify_offline: v })} label="Offline alert" /></SettingRow>
+        {!kind.presses && <SettingRow title="Tell me when it goes offline" help="Through your notification address (Settings → Notifications)."><Switch checked={dev.notify_offline} onChange={v => save({ notify_offline: v })} label="Offline alert" /></SettingRow>}
         <dl className="set-dl mt">
           <div><dt>{kind.hw_id.label}</dt><dd className="mono">{dev.hw_id}</dd></div>
           <div><dt>First check-in</dt><dd>{dev.first_seen_at ? when(dev.first_seen_at) : 'not yet'}</dd></div>
@@ -611,5 +619,18 @@ function ConnectionTab({ d, kind, onSaved, go }: { d: DeviceDetail; kind: Kind; 
       {ask === 'delete' && <Confirm title={`Remove ${dev.name}?`} confirmLabel="Remove" message="Its settings, commands and history are deleted. You can add it again later with a new token." onCancel={() => setAsk(null)} onConfirm={del} />}
       {fresh && <Modal title="The new token" onClose={() => setFresh(null)} size="lg" footer={<button type="button" className="btn primary" onClick={() => setFresh(null)}>Done</button>}><SetupSteps detail={fresh} onCopied={() => toast('Copied')} /></Modal>}
     </div>
+  )
+}
+
+/** The last few presses on the overview, with the 30-day summary. */
+function LastPresses({ d, kind, go }: { d: DeviceDetail; kind: Kind; go: (t: TabId) => void }) {
+  const { data } = usePresses(d.device.id, d.device.last_seen_at)
+  if (!data) return null
+  return (
+    <section className="card">
+      <div className="card-head"><h3>Last presses</h3><span className="grow" /><button type="button" className="btn ghost sm" onClick={() => go('presses')}>All presses and what a press does</button></div>
+      <div className="card-body stack"><PressSummary stats={data.last_30_days} /></div>
+      <div className="card-body flush"><PressLog presses={data.presses.slice(0, 5)} kind={kind} compact /></div>
+    </section>
   )
 }

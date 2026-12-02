@@ -87,7 +87,7 @@ func TestTableMatchesProtocol(t *testing.T) {
 // Every row of every kind: the default (when the device's own default is
 // valid), both ends of the range, one step outside, and a value of the wrong type.
 func TestEveryRow(t *testing.T) {
-	if len(All()) < 8 {
+	if len(All()) < 9 {
 		t.Fatalf("%d kinds, want the clock and the seven examples", len(All()))
 	}
 	for _, k := range All() {
@@ -273,13 +273,21 @@ func TestEveryKind(t *testing.T) {
 				t.Errorf("%s: %s must be secret", k.ID, key)
 			}
 		}
-		if len(k.Setup) != 3 || k.Category == "" || k.Power == "" || k.Icon == "" || len(k.Readings) == 0 {
+		n := len(k.Setup)
+		if n < 3 || k.Setup[n-3] != "cfg set server_url {url}" || k.Setup[n-2] != "cfg set device_token {token}" || k.Setup[n-1] != "cfg set remote on" {
+			t.Errorf("%s: the setup lines must end with server_url, device_token, remote on: %v", k.ID, k.Setup)
+		}
+		if k.Category == "" || k.Power == "" || k.Icon == "" || len(k.Readings) == 0 {
 			t.Errorf("%s: setup, category, power, icon or readings missing", k.ID)
 		}
 		if k.Poll.Min < 10 || k.Poll.Default < k.Poll.Min || k.Poll.Default > k.Poll.Max {
 			t.Errorf("%s: poll %+v", k.ID, k.Poll)
 		}
-		if p, ok := k.Setting("remote_poll_s"); !ok || int(*p.Min) != k.Poll.Min || int(*p.Max) != k.Poll.Max || p.Default != strconv.Itoa(k.Poll.Default) || p.Locked {
+		if p, ok := k.Setting("remote_poll_s"); k.Presses {
+			if ok {
+				t.Errorf("%s: a press device does not poll, it has no remote_poll_s", k.ID)
+			}
+		} else if !ok || int(*p.Min) != k.Poll.Min || int(*p.Max) != k.Poll.Max || p.Default != strconv.Itoa(k.Poll.Default) || p.Locked {
 			t.Errorf("%s: remote_poll_s must match the poll range", k.ID)
 		}
 		if _, err := k.NormalizeHWID(k.HWID.Example); err != nil {
@@ -335,5 +343,56 @@ func TestParseRejectsBrokenKinds(t *testing.T) {
 		if _, err := Parse([]byte(body)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// The Generic Button's table is the one of its server-protocol.md, row by row.
+func TestGenericButtonTable(t *testing.T) {
+	k, ok := Get("generic-button")
+	if !ok || !k.Presses || !k.OTA {
+		t.Fatal("generic-button missing, or not a press device with OTA")
+	}
+	want := []struct {
+		key, typ, group, def string
+		min, max             float64
+	}{
+		{"ssid", "text", "wifi", "", 1, 32}, {"pass", "text", "wifi", "", 8, 64}, {"hostname", "text", "wifi", "apx-generic-button", 1, 32},
+		{"wifi_tx", "number", "wifi", "20", 2, 20}, {"connect_to_s", "number", "press", "15", 3, 120}, {"reply_to_s", "number", "press", "10", 2, 60},
+		{"result_ms", "number", "press", "1500", 200, 10000}, {"long_press_ms", "number", "press", "1000", 300, 5000},
+		{"bat_low_mv", "number", "battery", "3500", 3000, 4200}, {"bat_off_mv", "number", "battery", "3300", 2800, 3700},
+		{"log", "bool", "system", "off", 0, 0}, {"remote", "bool", "server", "off", 0, 0}, {"server_url", "text", "server", "", 1, 96},
+		{"device_token", "text", "server", "", 12, 64},
+	}
+	if len(k.Settings) != len(want) {
+		t.Fatalf("%d settings, want %d", len(k.Settings), len(want))
+	}
+	for i, w := range want {
+		s := k.Settings[i]
+		if s.Key != w.key || s.Type != w.typ || s.Group != w.group || s.Default != w.def {
+			t.Errorf("row %d: %+v, want %+v", i, s, w)
+		}
+		if w.typ != "bool" && (s.Min == nil || s.Max == nil || *s.Min != w.min || *s.Max != w.max) {
+			t.Errorf("%s: range %v..%v, want %v..%v", s.Key, s.Min, s.Max, w.min, w.max)
+		}
+	}
+	if s, _ := k.Setting("pass"); !s.AllowEmpty {
+		t.Error("pass: 0 or 8..64")
+	}
+	if _, err := k.Normalize("result_ms", "199"); err == nil {
+		t.Error("result_ms 199 accepted")
+	}
+	v := k.Values(map[string]any{"battery": map[string]any{"mv": 0.0, "percent": 0.0}}, nil)
+	if _, has := v["battery_mv"]; has {
+		t.Error("mv 0 is unknown, not a reading")
+	}
+	if got := k.ActiveAlerts(k.Values(map[string]any{"battery": map[string]any{"mv": 3400.0, "percent": 40.0}}, nil), map[string]string{"bat_low_mv": "3500"}); len(got) != 1 || got[0] != "battery_low_mv" {
+		t.Errorf("bat_low_mv rule: %v", got)
+	}
+	names := []string{}
+	for _, c := range k.Commands {
+		names = append(names, c.Name)
+	}
+	if strings.Join(names, ",") != "reboot,cfg_reset,ota_update" {
+		t.Errorf("commands %v", names)
 	}
 }

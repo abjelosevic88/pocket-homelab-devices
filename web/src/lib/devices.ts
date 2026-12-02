@@ -28,6 +28,7 @@ export function settingDef(kind: Kind | undefined, key: string): SettingDef | un
 export function stateLabel(d: Device): string {
   if (d.state === 'online') return 'Online'
   if (d.state === 'new') return 'Not connected yet'
+  if (d.state === 'asleep') return `Last press ${ago(d.last_seen_at)}`
   return `Offline · seen ${ago(d.last_seen_at)}`
 }
 
@@ -140,7 +141,7 @@ export const ACTION_LABEL: Record<string, string> = {
   alert: 'Alert', alert_cleared: 'Alert over',
   added: 'Added', setting: 'Changed', reset: 'Back to default', command: 'Sent', token: 'New token', refused: 'Refused',
   device_changed: 'Changed at the device', offline: 'Went offline', online: 'Online', renamed: 'Renamed',
-  firmware: 'New firmware', firmware_failed: 'Firmware update failed',
+  firmware: 'New firmware', firmware_failed: 'Firmware update failed', press_action: 'Press action', wrong_type: 'Wrong kind of device',
 }
 
 export const COMMAND_STATE: Record<string, string> = { queued: 'Waiting for the next check-in', sent: 'Sent', done: 'Done', failed: 'Failed', cancelled: 'Withdrawn' }

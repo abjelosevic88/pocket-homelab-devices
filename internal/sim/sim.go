@@ -30,6 +30,7 @@ import (
 // fields ("climate", "contact"…) and is merged into the JSON.
 type Request struct {
 	DeviceID       string            `json:"device_id"`
+	DeviceType     string            `json:"device_type,omitempty"`
 	FW             string            `json:"fw"`
 	ResetReason    string            `json:"reset_reason"`
 	UptimeS        int64             `json:"uptime_s"`
@@ -83,6 +84,7 @@ type Response struct {
 	Config    map[string]string `json:"config,omitempty"`
 	Commands  []map[string]any  `json:"commands,omitempty"`
 	PollS     int               `json:"poll_s,omitempty"`
+	Result    map[string]any    `json:"result,omitempty"`
 }
 
 // Device is one simulated device.
@@ -124,6 +126,43 @@ type Device struct {
 	OTA       OTA
 	otaTarget string
 	otaStep   int
+
+	// a press device (Generic Button): every call is a press
+	PressSeq   int64
+	nextLong   bool
+	pressDue   bool
+	batteryMV  float64
+	Charging   bool
+	LastResult map[string]any // the "result" of the last answer (what the LED showed)
+}
+
+// PressButton makes the next call a press (long or short), as a person would.
+func (d *Device) PressButton(long bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.nextLong, d.pressDue = long, true
+}
+
+// SetPressSeq sets the press counter (the next press is n+1).
+func (d *Device) SetPressSeq(n int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.PressSeq = n
+}
+
+// SetBattery sets the battery voltage (0 = unknown).
+func (d *Device) SetBattery(mv float64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.batteryMV = mv
+}
+
+// batteryPct is a rough LiPo curve: 3300 mV = 0 %, 4150 mV = 100 %.
+func batteryPct(mv float64) float64 {
+	if mv <= 0 {
+		return 0
+	}
+	return math.Max(1, math.Min(100, math.Round((mv-3300)/8.5)))
 }
 
 // OTA is the "ota" object of a device that updates itself.
@@ -177,6 +216,7 @@ func New(kindID, id string, seed int64) *Device {
 	rng := rand.New(rand.NewSource(seed))
 	d := &Device{ID: id, FW: "0.1.0", OTA: OTA{Slot: "ota_0", State: "idle", Key: true}, Kind: k, config: map[string]string{}, errors: map[string]string{}, booted: time.Now(), reset: "power-on",
 		rng: rng, PollS: k.Poll.Default, IP: fmt.Sprintf("192.168.100.%d", 60+seed%40), base: rng.Float64()*2 - 1, rssi: -48 - rng.Intn(18)}
+	d.batteryMV = 3900 + float64(seed%5)*40
 	for _, s := range k.Settings {
 		v := s.Default
 		if n, err := s.Normalize(v); err == nil {
@@ -292,6 +332,9 @@ func (d *Device) SetWet(wet bool) {
 func (d *Device) Tick(now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.Kind.Presses && d.rng.Float64() < 0.02 {
+		d.nextLong, d.pressDue = d.rng.Float64() < 0.2, true
+	}
 	switch d.Kind.ID {
 	case "button":
 		if d.rng.Float64() < 0.08 {
@@ -337,7 +380,7 @@ func (d *Device) StatusAt(t time.Time) map[string]any {
 func (d *Device) HasPending() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return len(d.pending) > 0
+	return len(d.pending) > 0 || d.pressDue
 }
 
 // Status makes up the kind's own report fields for a moment in time.
@@ -371,6 +414,8 @@ func (d *Device) status(now time.Time) map[string]any {
 			"climate": map[string]any{"temp_c": round(f(daily(now, 22, 1)), 1), "humidity": round(f(daily(now, 45, -5)), 0)}}
 	case "button":
 		return map[string]any{"button": map[string]any{"last_action": d.lastPush}, "battery": battery()}
+	case "generic-button":
+		return map[string]any{"battery": map[string]any{"mv": math.Round(d.batteryMV), "percent": batteryPct(d.batteryMV), "charging": d.Charging}}
 	case "contact-sensor":
 		openMin := 0.0
 		if d.open {
@@ -424,6 +469,20 @@ func (d *Device) Request() Request {
 		o := d.OTA
 		r.Status["ota"] = o
 	}
+	if d.Kind.Presses {
+		// one call = one press; no command results, no config errors (off before it could send them)
+		d.PressSeq++
+		held := 120 + d.rng.Intn(200)
+		if d.nextLong {
+			held, _ = strconv.Atoi(d.config["long_press_ms"])
+		}
+		r.DeviceType = d.Kind.ID
+		r.Status["press"] = map[string]any{"seq": d.PressSeq, "long": d.nextLong, "held_ms": held}
+		r.Status["battery"] = map[string]any{"mv": math.Round(d.batteryMV), "percent": batteryPct(d.batteryMV), "charging": d.Charging}
+		r.ConfigErrors, r.CommandResults = nil, nil
+		d.nextLong, d.pressDue = false, false
+		d.batteryMV -= 0.4 // a press costs a little
+	}
 	if len(d.errors) > 0 {
 		r.ConfigErrors = d.errors
 	}
@@ -449,6 +508,7 @@ func (d *Device) Apply(resp Response) {
 	d.sent = 0
 	d.errors = map[string]string{}
 	d.results = nil
+	d.LastResult = resp.Result
 	if resp.ConfigRev != d.rev {
 		keys := make([]string, 0, len(resp.Config))
 		for k := range resp.Config {

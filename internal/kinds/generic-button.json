@@ -1,0 +1,302 @@
+{
+ "id": "generic-button",
+ "name": "Generic Button",
+ "protocol": "pocket-sync/1",
+ "category": "button",
+ "power": "battery",
+ "icon": "hand",
+ "presses": true,
+ "ota": true,
+ "summary": "A one-press button (ESP32-C3, battery, red/green LED). Off until pressed: a press joins WiFi, makes one call here, shows the answer on its LED and switches off. What a press does is set here: just log it, or call a webhook.",
+ "hw_id": {
+  "label": "WiFi MAC address",
+  "help": "12 characters, printed on the serial console at start-up.",
+  "example": "A1B2C3D4E5F6",
+  "format": "mac12"
+ },
+ "token": {
+  "min": 12,
+  "max": 64
+ },
+ "setup": [
+  "cfg set ssid <your WiFi name>",
+  "cfg set pass <your WiFi password>",
+  "cfg set server_url {url}",
+  "cfg set device_token {token}",
+  "cfg set remote on"
+ ],
+ "setup_help": "Connect the button's USB cable, open its serial console and paste these lines (put in your WiFi name and password). Then press the button once: it connects and shows green.",
+ "ap_help": "",
+ "ap_page": "",
+ "groups": [
+  {
+   "id": "wifi",
+   "label": "WiFi"
+  },
+  {
+   "id": "press",
+   "label": "Press"
+  },
+  {
+   "id": "battery",
+   "label": "Battery"
+  },
+  {
+   "id": "system",
+   "label": "System"
+  },
+  {
+   "id": "server",
+   "label": "Server"
+  }
+ ],
+ "settings": [
+  {
+   "key": "ssid",
+   "type": "text",
+   "group": "wifi",
+   "label": "WiFi network",
+   "help": "The name of the WiFi network the button joins.",
+   "default": "",
+   "min": 1,
+   "max": 32,
+   "warn": "wifi"
+  },
+  {
+   "key": "pass",
+   "type": "text",
+   "group": "wifi",
+   "label": "WiFi password",
+   "help": "Empty for an open network, otherwise 8 to 64 characters. Never shown again once saved.",
+   "default": "",
+   "min": 8,
+   "max": 64,
+   "allow_empty": true,
+   "secret": true,
+   "warn": "wifi"
+  },
+  {
+   "key": "hostname",
+   "type": "text",
+   "group": "wifi",
+   "label": "Name on the network",
+   "help": "The name the button gives your router (DHCP host name).",
+   "default": "apx-generic-button",
+   "min": 1,
+   "max": 32,
+   "format": "hostname"
+  },
+  {
+   "key": "wifi_tx",
+   "type": "number",
+   "group": "wifi",
+   "label": "WiFi power",
+   "help": "Transmit power in dBm.",
+   "default": "20",
+   "min": 2,
+   "max": 20,
+   "unit": "dBm"
+  },
+  {
+   "key": "connect_to_s",
+   "type": "number",
+   "group": "press",
+   "label": "Wait for WiFi",
+   "help": "Longest wait for the WiFi after a press. The LED blinks 2 times when it runs out.",
+   "default": "15",
+   "min": 3,
+   "max": 120,
+   "unit": "s"
+  },
+  {
+   "key": "reply_to_s",
+   "type": "number",
+   "group": "press",
+   "label": "Wait for the server",
+   "help": "Longest wait for this server's answer. The LED blinks 3 times when it runs out.",
+   "default": "10",
+   "min": 2,
+   "max": 60,
+   "unit": "s"
+  },
+  {
+   "key": "result_ms",
+   "type": "number",
+   "group": "press",
+   "label": "Show the result for",
+   "help": "How long the LED shows the answer, unless the press action says otherwise.",
+   "default": "1500",
+   "min": 200,
+   "max": 10000,
+   "unit": "ms"
+  },
+  {
+   "key": "long_press_ms",
+   "type": "number",
+   "group": "press",
+   "label": "Long press after",
+   "help": "Held this long or longer counts as a long press.",
+   "default": "1000",
+   "min": 300,
+   "max": 5000,
+   "unit": "ms"
+  },
+  {
+   "key": "bat_low_mv",
+   "type": "number",
+   "group": "battery",
+   "label": "Low battery warning below",
+   "help": "Below this the LED adds 6 red blinks after the result, and you get a low battery alert here.",
+   "default": "3500",
+   "min": 3000,
+   "max": 4200,
+   "unit": "mV"
+  },
+  {
+   "key": "bat_off_mv",
+   "type": "number",
+   "group": "battery",
+   "label": "No call below",
+   "help": "Below this the button makes no call at all and blinks 6 times: charge it.",
+   "default": "3300",
+   "min": 2800,
+   "max": 3700,
+   "unit": "mV"
+  },
+  {
+   "key": "log",
+   "type": "bool",
+   "group": "system",
+   "label": "Log on the serial console",
+   "help": "",
+   "default": "off",
+   "advanced": true
+  },
+  {
+   "key": "remote",
+   "type": "bool",
+   "group": "server",
+   "label": "Talks to this server",
+   "help": "Switched on at the button itself (cfg set remote on). The server never changes it.",
+   "default": "off",
+   "locked": true
+  },
+  {
+   "key": "server_url",
+   "type": "text",
+   "group": "server",
+   "label": "Server address",
+   "help": "Typed into the button. The server never changes it.",
+   "default": "",
+   "min": 1,
+   "max": 96,
+   "locked": true
+  },
+  {
+   "key": "device_token",
+   "type": "text",
+   "group": "server",
+   "label": "Device token",
+   "help": "Typed into the button. The server never changes it.",
+   "default": "",
+   "min": 12,
+   "max": 64,
+   "secret": true,
+   "locked": true
+  }
+ ],
+ "commands": [
+  {
+   "name": "reboot",
+   "label": "Restart",
+   "help": "The button restarts after showing the result of its next press.",
+   "danger": 1
+  },
+  {
+   "name": "cfg_reset",
+   "label": "Erase all settings",
+   "help": "The button forgets everything, including the WiFi login and this server, and restarts. You will have to set it up again over USB.",
+   "danger": 2
+  },
+  {
+   "name": "ota_update",
+   "label": "Update firmware",
+   "help": "The button downloads a firmware from this server with its next press (it stays on for up to 3 minutes), checks the signature and switches to it.",
+   "danger": 1,
+   "hidden": true
+  }
+ ],
+ "readings": [
+  {
+   "key": "press",
+   "path": "press.long",
+   "label": "Last press",
+   "type": "bool",
+   "icon": "hand",
+   "on": "Long press",
+   "off": "Short press",
+   "card": true
+  },
+  {
+   "key": "battery",
+   "path": "battery.percent",
+   "label": "Battery",
+   "type": "number",
+   "unit": "%",
+   "icon": "battery",
+   "card": true,
+   "sub": "battery_mv",
+   "zero_unknown": true
+  },
+  {
+   "key": "battery_mv",
+   "path": "battery.mv",
+   "label": "Battery voltage",
+   "type": "number",
+   "unit": "mV",
+   "icon": "battery",
+   "zero_unknown": true
+  },
+  {
+   "key": "charging",
+   "path": "battery.charging",
+   "label": "Charging",
+   "type": "bool",
+   "icon": "plug",
+   "on": "Charging",
+   "off": "On battery"
+  },
+  {
+   "key": "rssi",
+   "path": "wifi.rssi",
+   "label": "WiFi signal",
+   "type": "number",
+   "unit": "dBm",
+   "icon": "wifi"
+  }
+ ],
+ "alerts": [
+  {
+   "id": "battery_low",
+   "reading": "battery",
+   "op": "<",
+   "value": 15,
+   "label": "Battery low",
+   "text": "{name}: battery at {value} {unit}. Charge it over USB.",
+   "level": "warning"
+  },
+  {
+   "id": "battery_low_mv",
+   "reading": "battery_mv",
+   "op": "<",
+   "setting": "bat_low_mv",
+   "label": "Battery low",
+   "text": "{name}: battery at {value} {unit}, below its warning level. Charge it over USB.",
+   "level": "warning"
+  }
+ ],
+ "events": [],
+ "warnings": {
+  "wifi": "If the button cannot join the new network, it blinks 2 times on every press and has to be set up again over USB (it has no setup network in firmware 0.1.x)."
+ }
+}

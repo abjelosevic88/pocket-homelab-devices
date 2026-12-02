@@ -233,6 +233,10 @@ func runSimulate(args []string) {
 	event := fs.String("event", "", "send one event first, e.g. press:action=double, opened, leak")
 	random := fs.Bool("random", false, "make up activity (presses, doors, motion) and check in when it happens")
 	once := fs.Bool("once", false, "check in once and stop")
+	seq := fs.Int64("seq", 0, "press devices: the press counter before the first press (the next press is seq+1)")
+	long := fs.Bool("long", false, "press devices: long presses")
+	every := fs.Int("every", 10, "press devices: seconds between presses (without -once)")
+	mv := fs.Int("mv", 3900, "press devices: battery voltage in mV (0 = unknown)")
 	_ = fs.Parse(args)
 	if *token == "" {
 		fmt.Fprintln(os.Stderr, "simulate: -token is required (add the device in the web UI first)")
@@ -250,6 +254,28 @@ func runSimulate(args []string) {
 		d.Set("place", "Banja Luka")
 	}
 	d.Log = func(s string) { fmt.Println(time.Now().Format("15:04:05"), s) }
+	if k, _ := kinds.Get(*kind); k.Presses {
+		// a press device: every call is one press with press.seq one higher
+		d.SetPressSeq(*seq)
+		d.SetBattery(float64(*mv))
+		cl := &sim.Client{URL: strings.TrimRight(*url, "/"), Token: *token}
+		for {
+			d.PressButton(*long)
+			start := time.Now()
+			code, _, err := cl.Sync(context.Background(), d)
+			took := time.Since(start).Round(time.Millisecond)
+			switch {
+			case err != nil:
+				fmt.Printf("%s press %d: %v (%v)\n", time.Now().Format("15:04:05"), d.PressSeq, err, took)
+			default:
+				fmt.Printf("%s press %d (%s): %d in %v, result %v\n", time.Now().Format("15:04:05"), d.PressSeq, map[bool]string{true: "long", false: "short"}[*long], code, took, d.LastResult)
+			}
+			if *once {
+				return
+			}
+			time.Sleep(time.Duration(max(*every, 1)) * time.Second)
+		}
+	}
 	if *event != "" {
 		typ, rest, _ := strings.Cut(*event, ":")
 		fields := map[string]any{}

@@ -79,7 +79,7 @@ export function OtaLine({ ota }: { ota?: OtaState }) {
       {ota.state === 'busy' && <span className="ota-busy"><span className="tag pending"><Spinner size={11} />Downloading{ota.percent !== undefined ? ` ${ota.percent} %` : ''}</span>{ota.percent !== undefined && <span className="progress"><span style={{ width: `${Math.max(0, Math.min(100, ota.percent))}%` }} /></span>}</span>}
       {ota.state === 'failed' && <span className="tag bad"><Icon name="alert" size={12} />Failed: {ota.msg || 'no reason given'}</span>}
       {ota.state === 'idle' && !ota.pending && <span className="muted">idle</span>}
-      {ota.pending && <span className="tag warn" title="The clock runs the new firmware but has not confirmed it yet. If it cannot reach the server, it goes back to the old slot by itself."><Icon name="hourglass" size={12} />New firmware not yet confirmed</span>}
+      {ota.pending && <span className="tag warn" title="The device runs the new firmware but has not confirmed it yet. If it cannot reach the server, it goes back to the old slot by itself."><Icon name="hourglass" size={12} />New firmware not yet confirmed</span>}
       {ota.key === false && <span className="tag bad"><Icon name="lock" size={12} />No signing key</span>}
     </span>
   )
@@ -113,10 +113,10 @@ function UpdateDialog({ d, kind, releases, onClose, onDone }: { d: DeviceDetail;
         <Field label="Firmware" group>
           <Select value={pick} onChange={setPick} ariaLabel="Firmware" options={releases.map((x, i) => ({ value: String(x.id), label: `${x.version}${i === 0 ? ' (newest)' : ''}`, hint: `${x.file} · ${fmtBytes(x.size)}` }))} />
         </Field>
-        <p className="muted small">It runs <b className="mono">{fw || 'an unknown version'}</b> now{f && cmp !== null && cmp <= 0 ? <> — <b>{f.version}</b> is {cmp === 0 ? 'the same version' : 'older'}; the clock may skip it unless you force it</> : null}.</p>
+        <p className="muted small">It runs <b className="mono">{fw || 'an unknown version'}</b> now{f && cmp !== null && cmp <= 0 ? <> — <b>{f.version}</b> is {cmp === 0 ? 'the same version' : 'older'}; the device skips it unless you force it</> : null}.</p>
         <label className="check-row"><input type="checkbox" checked={force} onChange={e => setForce(e.target.checked)} /><span>Force: install it even if it is the same or an older version</span></label>
         {f && <p className="muted small">The {kind.name} fetches <code className="wrap-any">{base}/fw/{f.file}</code> (and its <code>.sig</code>), the address it uses for its check-ins.</p>}
-        <div className="callout warn"><Icon name="rotate" size={15} /><div>The clock restarts into the new firmware. A firmware that cannot reach this server goes back to the old slot by itself. The update starts at its next check-in.</div></div>
+        <div className="callout warn"><Icon name="rotate" size={15} /><div>{kind.presses ? <>The button takes it with its <b>next press</b> (that can take days), stays on for up to 3 minutes while it downloads, and switches to it. A new firmware that cannot reach this server goes back to the old slot by itself.</> : <>The device restarts into the new firmware. A firmware that cannot reach this server goes back to the old slot by itself. The update starts at its next check-in.</>}</div></div>
       </div>
     </Modal>
   )

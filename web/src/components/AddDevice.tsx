@@ -96,18 +96,18 @@ export function SetupSteps({ detail, onCopied }: { detail: DeviceDetail; onCopie
   const copyBtn = (t: string, what: string) => <button type="button" className="btn ghost sm icon-only" aria-label={`Copy ${what}`} title={`Copy ${what}`} onClick={() => copy(t)}><Icon name="copy" size={14} /></button>
   return (
     <div className="stack">
-      <Segmented label="How to set it up" value={way} onChange={pick} options={[
+      {detail.ap_page && <Segmented label="How to set it up" value={way} onChange={pick} options={[
         { value: 'usb', label: 'USB cable' },
         { value: 'phone', label: 'Phone, setup page' },
-      ]} />
-      {way === 'usb' ? <>
+      ]} />}
+      {way === 'usb' || !detail.ap_page ? <>
         <p>{detail.setup_help}</p>
         <div className="console">
           {lines.map(l => (
             <div key={l} className="console-line"><code>{l}</code>{copyBtn(l, 'this line')}</div>
           ))}
         </div>
-        <div className="row wrap"><button type="button" className="btn" onClick={() => copy(lines.join('\n'))}><Icon name="copy" size={15} />Copy all three lines</button></div>
+        <div className="row wrap"><button type="button" className="btn" onClick={() => copy(lines.join('\n'))}><Icon name="copy" size={15} />Copy all {lines.length === 3 ? 'three ' : ''}lines</button></div>
       </> : <>
         <ol className="ap-steps">
           <li><b>Open its setup network.</b> {detail.ap_help}</li>

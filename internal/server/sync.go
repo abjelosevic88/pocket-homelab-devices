@@ -31,6 +31,7 @@ const maxDeviceBody = 8 << 10
 // syncReq is the part of a report the server reads; the rest is kept as status.
 type syncReq struct {
 	DeviceID       string                `json:"device_id"`
+	DeviceType     string                `json:"device_type"` // the Generic Button sends it; none = ntp-clock
 	ConfigRev      int64                 `json:"config_rev"`
 	Config         map[string]string     `json:"config"`
 	ConfigErrors   map[string]string     `json:"config_errors"`
@@ -39,7 +40,7 @@ type syncReq struct {
 }
 
 // statusDrop are the request fields that are not status.
-var statusDrop = []string{"device_id", "config", "config_rev", "config_errors", "command_results", "events"}
+var statusDrop = []string{"device_id", "device_type", "config", "config_rev", "config_errors", "command_results", "events"}
 
 func bearer(r *http.Request) string {
 	h := r.Header.Get("Authorization")
@@ -99,7 +100,13 @@ func (s *Server) handleDeviceSync(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "wrong token")
 		return
 	}
-	if wait := s.limits.deviceWait(d.ID); wait > 0 {
+	if why := s.wrongType(r.Context(), d, req.DeviceType); why != "" {
+		// the LED of a button blinks 4: "add the device on the server"
+		writeErr(w, http.StatusNotFound, why)
+		return
+	}
+	k, _ := kinds.Get(d.Kind)
+	if wait := s.limits.deviceWait(d.ID, k != nil && k.Presses); wait > 0 {
 		tooMany(w, wait)
 		return
 	}
@@ -179,7 +186,12 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 	}
 	s.syncs.Add(1)
 	// poll_s only for older firmware: the clock from 0.1.0 reads remote_poll_s from config
-	resp := map[string]any{"config_rev": out.ConfigRev, "poll_s": out.PollS}
+	resp := map[string]any{"config_rev": out.ConfigRev}
+	if k.Presses {
+		resp["result"] = s.handlePress(ctx, d, k, statusMap, in.Now)
+	} else {
+		resp["poll_s"] = out.PollS
+	}
 	if out.Config != nil {
 		resp["config"] = out.Config
 	}
@@ -418,6 +430,9 @@ func (s *Server) checkOffline(ctx context.Context) {
 		return
 	}
 	for _, d := range ds {
+		if k, ok := kinds.Get(d.Kind); ok && k.Presses {
+			continue // off until pressed: never "offline"
+		}
 		if deviceOnline(&d, time.Now()) {
 			continue
 		}
@@ -505,22 +520,29 @@ func (l *limits) failWait(ip string) time.Duration {
 	return left
 }
 
-func (l *limits) deviceWait(id int64) time.Duration {
+// deviceWait takes one call from the device's bucket. A press device gets a
+// bigger, faster one (every press is a call and a person may press quickly):
+// 30 calls, one more every second.
+func (l *limits) deviceWait(id int64, presses bool) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	size, step := float64(bucketSize), bucketStep
+	if presses {
+		size, step = 30, time.Second
+	}
 	now := l.now()
 	b := l.buckets[id]
 	if b == nil {
-		b = &bucket{tokens: bucketSize, at: now}
+		b = &bucket{tokens: size, at: now}
 		l.buckets[id] = b
 	}
-	b.tokens += float64(now.Sub(b.at)) / float64(bucketStep)
-	if b.tokens > bucketSize {
-		b.tokens = bucketSize
+	b.tokens += float64(now.Sub(b.at)) / float64(step)
+	if b.tokens > size {
+		b.tokens = size
 	}
 	b.at = now
 	if b.tokens < 1 {
-		return time.Duration((1 - b.tokens) * float64(bucketStep))
+		return time.Duration((1 - b.tokens) * float64(step))
 	}
 	b.tokens--
 	return 0
@@ -541,4 +563,33 @@ func (l *limits) sweep() {
 			delete(l.buckets, id)
 		}
 	}
+}
+
+// wrongType: the device says it is another kind than it was added as ("" =
+// fine). No device_type = an NTP Clock (older firmware). Written into the
+// device's history at most once an hour.
+func (s *Server) wrongType(ctx context.Context, d *store.Device, said string) string {
+	said = strings.TrimSpace(said)
+	if said == "" {
+		said = "ntp-clock"
+		if d.Kind != "ntp-clock" {
+			return "" // the simulated kinds send no type
+		}
+	}
+	if said == d.Kind {
+		return ""
+	}
+	name := said
+	if k, ok := kinds.Get(said); ok {
+		name = k.Name
+	}
+	why := fmt.Sprintf("this device was added as %s but says it is a %s: remove it and add it again as a %s", d.Kind, said, name)
+	key := fmt.Sprintf("wrongtype:%d", d.ID)
+	_, at, ok := s.store.CacheGet(ctx, key)
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if !ok || err != nil || time.Since(t) > time.Hour {
+		_ = s.store.CachePut(ctx, key, said)
+		_ = s.store.AddLog(ctx, d.UserID, d.ID, store.LogEntry{Actor: "device", Action: "wrong_type", New: said, Detail: why})
+	}
+	return why
 }

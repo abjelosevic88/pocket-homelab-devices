@@ -403,15 +403,15 @@ func TestLimitsRefill(t *testing.T) {
 	now := time.Now()
 	l.now = func() time.Time { return now }
 	for i := 0; i < bucketSize; i++ {
-		if l.deviceWait(1) != 0 {
+		if l.deviceWait(1, false) != 0 {
 			t.Fatalf("call %d waited", i)
 		}
 	}
-	if w := l.deviceWait(1); w <= 0 || w > bucketStep {
+	if w := l.deviceWait(1, false); w <= 0 || w > bucketStep {
 		t.Fatalf("wait %v", w)
 	}
 	now = now.Add(bucketStep)
-	if l.deviceWait(1) != 0 {
+	if l.deviceWait(1, false) != 0 {
 		t.Fatal("no refill")
 	}
 }
@@ -601,7 +601,11 @@ func TestEveryKindConnects(t *testing.T) {
 		}
 		a.sync(cl, dev)
 		d := a.ok(a.alice, "GET", fmt.Sprintf("/api/v1/devices/%d", id), nil)["device"].(map[string]any)
-		if d["state"] != "online" || num(d, "pending") != 0 {
+		want := "online"
+		if k.Presses {
+			want = "asleep" // off until pressed
+		}
+		if d["state"] != want || num(d, "pending") != 0 {
 			t.Fatalf("%s: %v", k.ID, d)
 		}
 		rs := d["readings"].(map[string]any)

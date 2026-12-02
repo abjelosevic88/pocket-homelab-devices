@@ -84,6 +84,8 @@ type Reading struct {
 	Sub      string   `json:"sub,omitempty"`     // another reading shown under this one
 	Min      float64  `json:"min,omitempty"`     // chart floor (0 = automatic)
 	Options  []Option `json:"options,omitempty"` // text: labels for the values the device sends
+	// ZeroUnknown: 0 means "not known" (a button's battery mV), not a value
+	ZeroUnknown bool `json:"zero_unknown,omitempty"`
 }
 
 // Alert is a condition on a reading the person hears about: battery low,
@@ -182,6 +184,11 @@ type Kind struct {
 	// OTA: the device updates its own firmware (command ota_update with a
 	// url; it reports "ota" in every request). Releases are in the firmware store.
 	OTA bool `json:"ota"`
+	// Presses: a device that is off until pressed (the Generic Button). Each
+	// press is one call with "press" {seq, long, held_ms}; there is no polling,
+	// so no online/offline, and no command results. The server runs the
+	// device's press action and answers with "result" (the LED).
+	Presses bool `json:"presses"`
 
 	byKey map[string]*Setting
 }
@@ -426,6 +433,9 @@ func (k *Kind) Values(status map[string]any, reported map[string]string) map[str
 				if f, err := strconv.ParseFloat(x, 64); err == nil {
 					out[r.Key] = f
 				}
+			}
+			if f, ok := out[r.Key].(float64); ok && f == 0 && r.ZeroUnknown {
+				delete(out, r.Key)
 			}
 		case "bool":
 			switch x := raw.(type) {

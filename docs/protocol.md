@@ -288,6 +288,12 @@ the server does this:
 
 ---
 
+## The Generic Button
+
+A one-press device on the same endpoint, with `device_type: "generic-button"`,
+a `press` object and `result` in the answer: see
+[generic-button-protocol.md](generic-button-protocol.md).
+
 ## Other kinds of devices (same protocol, one optional field)
 
 Pocket Devices speaks this protocol with every kind of hardware it knows, not

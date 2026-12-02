@@ -41,6 +41,7 @@ var demoSpecs = []demoSpec{
 	{"motion-sensor", "Hallway motion", "60550F1A2B40", "Hallway", map[string]string{"hold_s": "120"}, nil, 0},
 	{"button", "Desk button", "34851870A1B2", "Office", map[string]string{"single_name": "Desk lamp", "double_name": "Focus timer", "long_name": "Do not disturb"}, nil, 0},
 	{"smart-plug", "Coffee machine", "E8DB84C1D2E3", "Kitchen", map[string]string{"auto_off_min": "90"}, nil, 0},
+	{"generic-button", "Door button", "C8C9A3B4D5E6", "Hallway", map[string]string{"result_ms": "2000"}, nil, 0},
 	{"leak-sensor", "Under the sink", "48E72994B1C0", "Kitchen", map[string]string{"alert_freeze": "off"}, nil, 0},
 }
 
@@ -72,6 +73,9 @@ func (s *Server) seedDemo(ctx context.Context, owner int64) error {
 		}
 		if _, _, err := s.store.SetDesired(ctx, owner, d.ID, k, sp.settings, "Aleksandar", "setting"); err != nil {
 			return err
+		}
+		if k.Presses {
+			dev.SetPressSeq(s.seedDemoPresses(ctx, owner, d, rng, now))
 		}
 		// the first check-in takes the revision, the second confirms it
 		for range 2 {
@@ -237,7 +241,7 @@ func (s *Server) runDemoDev(ctx context.Context, id int64, dd *demoDev) {
 			return
 		case <-tick.C:
 			dd.dev.Tick(time.Now())
-			due = dd.dev.HasPending() || time.Since(last) >= time.Duration(max(dd.dev.PollS, 10))*time.Second
+			due = dd.dev.HasPending() || (!dd.dev.Kind.Presses && time.Since(last) >= time.Duration(max(dd.dev.PollS, 10))*time.Second)
 		case <-dd.nudge:
 			select {
 			case <-ctx.Done():
@@ -287,4 +291,35 @@ func (s *Server) demoNudge(id int64) {
 	case dd.nudge <- struct{}{}:
 	default:
 	}
+}
+
+// seedDemoPresses adds two weeks of presses of a press device (a few lost,
+// the battery going down) and returns the last press number.
+func (s *Server) seedDemoPresses(ctx context.Context, owner int64, d *store.Device, rng *rand.Rand, now time.Time) int64 {
+	_ = s.store.SetPressAction(ctx, owner, d.ID, json.RawMessage(`{"short":{"type":"none","msg":"logged"},"long":{"type":"none","ok_led":"orange","msg":"long press"}}`))
+	seq := int64(0)
+	mv := 4080.0
+	for t := now.Add(-14 * 24 * time.Hour); t.Before(now.Add(-30 * time.Minute)); t = t.Add(time.Duration(40+rng.Intn(400)) * time.Minute) {
+		if h := t.Hour(); h < 7 || h > 22 {
+			continue
+		}
+		seq++
+		lost := int64(0)
+		if rng.Float64() < 0.04 {
+			lost = 1 + int64(rng.Intn(2))
+			seq += lost
+		}
+		mv -= 2 + rng.Float64()*3
+		long := rng.Float64() < 0.2
+		m, p, rssi := int64(math.Round(mv)), int64(math.Max(1, math.Round((mv-3300)/8.5))), int64(-55-rng.Intn(10))
+		charging := false
+		res := map[string]any{"ok": true, "msg": "logged"}
+		if long {
+			res = map[string]any{"ok": true, "led": "orange", "msg": "long press"}
+		}
+		b, _ := json.Marshal(res)
+		_ = s.store.AddPress(ctx, owner, &store.Press{DeviceID: d.ID, At: t.UTC().Format(time.RFC3339Nano), Seq: seq, Long: long, HeldMS: map[bool]int64{true: 1000, false: int64(120 + rng.Intn(200))}[long],
+			Lost: lost, BatteryMV: &m, BatteryPct: &p, Charging: &charging, RSSI: &rssi, FW: "0.1.0", Action: "none", OK: true, Msg: res["msg"].(string), TookMS: 0, Result: b})
+	}
+	return seq
 }
