@@ -185,7 +185,7 @@ export function FirmwareStore() {
         </section>
       )}
       {data.length === 0 ? <Empty title="No firmware yet" icon="cpu">{admin ? 'Upload a release above.' : 'An admin uploads releases here.'}</Empty> : (
-        <section className="set-section">
+        <section className="set-section fw-list-sec">
           <div className="set-section-head"><h3><Icon name="archive" size={16} />Releases</h3></div>
           <div className="fw-list">
             {data.map(f => (
