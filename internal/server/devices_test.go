@@ -197,19 +197,16 @@ func TestClockTakesSettings(t *testing.T) {
 		t.Fatalf("a secret reached the browser: %v", s)
 	}
 
-	d = a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"brightness": 60, "alarm": true, "alarm_time": "6:30", "pass": "new-password"}})
+	d = a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"brightness": 60, "alarm": true, "alarm_time": "6:30"}})
 	if dev := d["device"].(map[string]any); num(dev, "pending") == 0 {
 		t.Fatalf("no pending changes after a change: %v", dev)
 	}
 	if s := settingOf(t, d, "alarm_time"); s["desired"] != "06:30" || s["pending"] != true {
 		t.Fatalf("alarm_time row: %v", s)
 	}
-	if s := settingOf(t, d, "pass"); s["desired"] != nil || s["secret_set"] != true {
-		t.Fatalf("pass row shows the secret: %v", s)
-	}
 	a.sync(cl, c)
-	if c.Get("brightness") != "60" || c.Get("alarm") != "on" || c.Get("alarm_time") != "06:30" || c.Get("pass") != "new-password" {
-		t.Fatalf("clock did not apply: brightness=%s alarm=%s time=%s pass ok=%v", c.Get("brightness"), c.Get("alarm"), c.Get("alarm_time"), c.Get("pass") == "new-password")
+	if c.Get("brightness") != "60" || c.Get("alarm") != "on" || c.Get("alarm_time") != "06:30" {
+		t.Fatalf("clock did not apply: brightness=%s alarm=%s time=%s", c.Get("brightness"), c.Get("alarm"), c.Get("alarm_time"))
 	}
 	a.sync(cl, c) // reports what it has now
 	d = a.ok(a.alice, "GET", path, nil)
@@ -246,21 +243,28 @@ func TestDiffAndLocked(t *testing.T) {
 	if d := a.ok(a.alice, "GET", path, nil)["device"].(map[string]any); num(d, "desired_rev") != 0 {
 		t.Fatalf("a refused request changed the revision: %v", d["desired_rev"])
 	}
-	a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"brightness": "100", "chime": "off", "pass": "another-pass"}})
+	// the WiFi name and password are not ordinary settings any more
+	for _, key := range []string{"ssid", "pass"} {
+		code, m, _ = a.call(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{key: "another-net"}})
+		if code != 400 || !strings.Contains(fmt.Sprint(m["errors"]), "Move to another network") {
+			t.Fatalf("%s as a setting: %d %v", key, code, m)
+		}
+	}
+	a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"brightness": "100", "chime": "off"}})
 	req := c.Request()
 	body, _ := json.Marshal(req)
 	_, ans := a.rawSync(cl.Token, body)
 	cfg, _ := ans["config"].(map[string]any)
 	// brightness 100 is the clock's value already: not sent
-	if len(cfg) != 2 || cfg["chime"] != "off" || cfg["pass"] != "another-pass" {
+	if len(cfg) != 1 || cfg["chime"] != "off" {
 		t.Fatalf("diff: %v", cfg)
 	}
 	// the answer was lost: the next poll gets the same again (idempotent)
 	_, ans = a.rawSync(cl.Token, body)
-	if cfg2, _ := ans["config"].(map[string]any); len(cfg2) != 2 {
+	if cfg2, _ := ans["config"].(map[string]any); len(cfg2) != 1 {
 		t.Fatalf("second poll: %v", cfg2)
 	}
-	// once applied, the secret is not sent again
+	// once applied, nothing is sent again
 	c.Apply(toResp(ans))
 	body, _ = json.Marshal(c.Request())
 	_, ans = a.rawSync(cl.Token, body)
@@ -304,22 +308,22 @@ func TestConsoleChangeAndRefusal(t *testing.T) {
 }
 
 // After cfg_reset the clock comes back with revision 0 and gets everything
-// set here again, the WiFi password included.
+// set here again, but never a WiFi name or password (those go once, see wifi_test.go).
 func TestEraseResendsEverything(t *testing.T) {
 	a := newApp(t, nil)
 	id, _, c, cl := a.addClock(a.alice, "A1B2C3D4E5F9")
 	path := fmt.Sprintf("/api/v1/devices/%d", id)
-	a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"ssid": "Home", "pass": "wifi-pass-1", "alarm": "on"}})
+	a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"alarm": "on"}})
 	a.sync(cl, c)
 	a.expect(400, a.alice, "POST", path+"/commands", map[string]any{"name": "cfg_reset", "confirm": true})
 	a.expect(201, a.alice, "POST", path+"/commands", map[string]any{"name": "cfg_reset", "confirm": true, "confirm_again": true})
 	a.sync(cl, c) // gets the command, erases
-	if c.Rev() != 0 || c.Get("alarm") != "off" || c.Get("pass") != "" {
+	if c.Rev() != 0 || c.Get("alarm") != "off" {
 		t.Fatalf("not erased: rev %d alarm %s", c.Rev(), c.Get("alarm"))
 	}
 	a.sync(cl, c) // reports revision 0 → everything again
-	if c.Get("alarm") != "on" || c.Get("pass") != "wifi-pass-1" || c.Get("ssid") != "Home" {
-		t.Fatalf("not restored: alarm %s ssid %s", c.Get("alarm"), c.Get("ssid"))
+	if c.Get("alarm") != "on" || c.Get("pass") != "" || c.Get("ssid") != "" {
+		t.Fatalf("restored: alarm %s ssid %q pass %q", c.Get("alarm"), c.Get("ssid"), c.Get("pass"))
 	}
 }
 
@@ -491,7 +495,7 @@ func TestSettingsPerPerson(t *testing.T) {
 func TestExportImportIsIdempotent(t *testing.T) {
 	a := newApp(t, nil)
 	id, tok, c, cl := a.addClock(a.alice, "A1B2C3D4E5FE")
-	a.ok(a.alice, "PUT", fmt.Sprintf("/api/v1/devices/%d/settings", id), map[string]any{"values": map[string]any{"alarm": "on", "pass": "hidden-pass"}})
+	a.ok(a.alice, "PUT", fmt.Sprintf("/api/v1/devices/%d/settings", id), map[string]any{"values": map[string]any{"alarm": "on"}})
 	a.sync(cl, c)
 	code, raw := exportRaw(a, a.alice)
 	if code != 200 || strings.Contains(string(raw), "hidden-pass") || !strings.Contains(string(raw), "A1B2C3D4E5FE") {

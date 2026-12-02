@@ -24,7 +24,7 @@ export interface SettingDef {
   key: string; type: SettingType; group: string; label: string; help: string; default: string
   min?: number; max?: number; allow_empty?: boolean; format?: string; decimals?: number
   options?: Option[]; presets?: Option[]; unit?: string
-  secret?: boolean; locked?: boolean; reboot?: boolean; warn?: string; advanced?: boolean; default_ok: boolean
+  secret?: boolean; locked?: boolean; read_only?: boolean; reboot?: boolean; warn?: string; advanced?: boolean; default_ok: boolean
 }
 export interface CommandArg { name: string; label: string; type: string; min: number; max: number; default: number; default_setting?: string }
 export interface CommandDef { name: string; label: string; help: string; danger?: number; args?: CommandArg[]; hidden?: boolean }
@@ -48,6 +48,7 @@ export interface Kind {
   warnings: Record<string, string>
   ota?: boolean
   presses?: boolean
+  wifi_change?: { min_fw: string }
 }
 
 // ---- devices ----
@@ -91,6 +92,15 @@ export interface PressAction {
   ok_led?: string; ok_pattern?: string; fail_led?: string; fail_pattern?: string; ms?: number; msg?: string
 }
 export interface PressConfig { short: PressAction; long: PressAction | null }
+export interface WiFiChange {
+  id: number; ssid: string; old_ssid: string; open: boolean; rev: number; state: string; reason: string; insecure: boolean
+  actor: string; created_at: string; sent_at: string; ended_at: string
+  shown: 'waiting' | 'sent' | 'done' | 'failed' | 'unconfirmed' | 'cancelled' | 'expired' | 'replaced'
+}
+export interface WiFiView {
+  supported: boolean; can: boolean; why_not?: string; current_ssid: string; transport: '' | 'http' | 'https'
+  min_fw?: string; fw: string; presses: boolean; change: WiFiChange | null
+}
 export interface Command { id: number; device_id: number; name: string; args: Record<string, unknown>; state: 'queued' | 'sent' | 'done' | 'failed' | 'cancelled'; result: string; actor: string; created_at: string; sent_at: string; done_at: string }
 export interface LogEntry { id: number; device_id: number; at: string; actor: string; action: string; key: string; old: string; new: string; detail: string }
 export type Readings = Record<string, { at: string; v: number }[]>

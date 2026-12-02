@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/cipher"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -50,6 +51,10 @@ type Server struct {
 
 	om *openmeteo.Client // outdoor temperature without Pocket Weather, town search
 	wx *wxFeed           // the outdoor temperature fetches in flight
+
+	wifiKeyOnce sync.Once // the key that keeps a waiting WiFi password encrypted
+	wifiKey     cipher.AEAD
+	wifiKeyErr  error
 }
 
 type resolvedURL struct {
@@ -168,6 +173,7 @@ func (s *Server) janitor(ctx context.Context) {
 		case <-minute.C:
 			s.checkOffline(ctx)
 			s.limits.sweep()
+			s.expireWiFi(ctx)
 		case <-day.C:
 			_ = s.store.Prune(ctx)
 		}

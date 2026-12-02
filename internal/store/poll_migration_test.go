@@ -129,3 +129,42 @@ func TestOneSmartButtonMigration(t *testing.T) {
 		t.Fatalf("the clock lost a setting: %v", ds)
 	}
 }
+
+// 0009: no desired ssid / pass survives (they go once, as a WiFi change).
+func TestWiFiSettingsDropped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = db.Exec(`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`)
+	entries, _ := migrationFS.ReadDir("migrations")
+	for _, e := range entries {
+		if e.Name() >= "0009" {
+			break
+		}
+		b, _ := migrationFS.ReadFile("migrations/" + e.Name())
+		if _, err := db.Exec(string(b)); err != nil {
+			t.Fatal(e.Name(), err)
+		}
+		_, _ = db.Exec(`INSERT INTO schema_migrations VALUES (?, 'x')`, e.Name())
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, name, password_hash, role) VALUES (1, 'a@b.c', 'A', '', 'admin')`,
+		`INSERT INTO devices (id, user_id, kind, name, hw_id, token_hash) VALUES (1, 1, 'ntp-clock', 'Clock', 'A1', 'h')`,
+		`INSERT INTO device_settings (device_id, user_id, key, value) VALUES (1, 1, 'ssid', 'Old'), (1, 1, 'pass', 'plain-old-pass'), (1, 1, 'alarm', 'on')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	s, err := Open(path, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if ds, _ := s.Desired(t.Context(), 1, 1); len(ds) != 1 || ds["alarm"].Value != "on" {
+		t.Fatalf("left: %v", ds)
+	}
+}

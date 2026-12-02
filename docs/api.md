@@ -31,6 +31,16 @@ The devices themselves use one endpoint with their own token: `POST /api/v1/devi
 | `GET /devices/{id}/events?before&limit` | What the device told as it happened (presses, doors, motion), newest first |
 | `POST /devices/{id}/firmware` | `{"firmware_id":3,"force":false,"confirm":true}` (`firmware_id` 0 = the highest version in the store) → queues `ota_update`. 409 when the device reports no `ota`, has no signing key, is `busy`, or already has an update on its way. Not for linked apps. |
 
+## Moving a device to another WiFi network
+
+A one-time change, not a setting (`ssid` / `pass` are read-only on `PUT /devices/{id}/settings`). Not for linked apps.
+
+| | |
+|---|---|
+| `GET /devices/{id}/wifi` | `{supported, can, why_not, current_ssid, transport ("https"/"http"), min_fw, fw, presses, change}`; `change.shown` is `waiting`, `sent`, `done`, `failed` (with `reason`), `unconfirmed` (a clock silent 10 minutes after it was sent), `cancelled`, `expired` (unsent after 7 days) or `replaced`. Never the password. |
+| `POST /devices/{id}/wifi` | `{"ssid":"NewNet","pass":"…","open":false,"confirm":true,"insecure_ok":false}`. SSID 1–32 bytes; password 8–63 plain characters or 64 hex digits, or `open` with none. A device that syncs over plain http needs `insecure_ok`. The NTP Clock needs firmware 0.1.8 or newer. Goes out once, with a new `config_rev`, at the next check-in (a Smart button: the next press); the password is kept AES-GCM encrypted (key `WIFI_SECRET_KEY` or `DATA_DIR/wifi.key`) and deleted once sent. |
+| `DELETE /devices/{id}/wifi` | Cancel a change not sent yet (the password is deleted). |
+
 ## Press devices (Generic Button)
 
 | | |

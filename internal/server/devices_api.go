@@ -424,6 +424,8 @@ func (s *Server) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request)
 			errs[key] = "unknown setting"
 		case st.Locked:
 			errs[key] = "only changed at the device"
+		case st.ReadOnly:
+			errs[key] = readOnlyWhy
 		case !st.DefaultOK:
 			errs[key] = "has no default to go back to"
 		default:
@@ -442,6 +444,10 @@ func (s *Server) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request)
 		}
 		if st.Locked {
 			errs[key] = "only changed at the device"
+			continue
+		}
+		if st.ReadOnly {
+			errs[key] = readOnlyWhy
 			continue
 		}
 		v, ok := settingString(raw)
@@ -712,3 +718,6 @@ func settingErrors(k *kinds.Kind, errs map[string]string) string {
 	}
 	return "some values are not right"
 }
+
+// readOnlyWhy: the WiFi name and password are not ordinary settings.
+const readOnlyWhy = "changed once with “Move to another network” (POST /api/v1/devices/{id}/wifi), not as a setting"

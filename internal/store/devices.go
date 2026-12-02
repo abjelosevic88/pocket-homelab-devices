@@ -239,7 +239,7 @@ func Diff(k *kinds.Kind, desired map[string]DesiredSetting, reported map[string]
 	out := map[string]string{}
 	for key, d := range desired {
 		st, ok := k.Setting(key)
-		if !ok || st.Locked {
+		if !ok || st.Locked || st.ReadOnly {
 			continue
 		}
 		if st.Secret {
@@ -361,7 +361,7 @@ func (s *Store) Sync(ctx context.Context, d *Device, k *kinds.Kind, in SyncIn) (
 		// in step: what the device has now wins (a console change, a refusal)
 		for key, dv := range desired {
 			st, ok := k.Setting(key)
-			if !ok || st.Locked || st.Secret {
+			if !ok || st.Locked || st.Secret || st.ReadOnly {
 				continue
 			}
 			rv, ok := reported[key]

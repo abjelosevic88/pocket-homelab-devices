@@ -419,7 +419,7 @@ func (s *Server) handleImportJSON(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, st := range e.Settings {
 			row, ok := k.Setting(st.Key)
-			if !ok || row.Locked || row.Secret {
+			if !ok || row.Locked || row.Secret || row.ReadOnly {
 				continue
 			}
 			if n, err := row.Normalize(st.Value); err == nil {

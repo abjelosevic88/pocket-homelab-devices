@@ -73,24 +73,26 @@
    "type": "text",
    "group": "wifi",
    "label": "WiFi network",
-   "help": "The name of the WiFi network the clock joins.",
+   "help": "The network it is on now. To move it to another one use “Move to another network” on the Overview.",
    "default": "",
    "min": 1,
    "max": 32,
-   "warn": "wifi"
+   "warn": "wifi",
+   "read_only": true
   },
   {
    "key": "pass",
    "type": "text",
    "group": "wifi",
    "label": "WiFi password",
-   "help": "Empty for an open network, otherwise 8 to 64 characters. Never shown again once saved.",
+   "help": "Changed together with the network name, once, with “Move to another network” on the Overview.",
    "default": "",
    "min": 8,
    "max": 64,
    "allow_empty": true,
    "secret": true,
-   "warn": "wifi"
+   "warn": "wifi",
+   "read_only": true
   },
   {
    "key": "hostname",
@@ -839,5 +841,8 @@
    "action": "sync_time"
   }
  ],
- "events": []
+ "events": [],
+ "wifi_change": {
+  "min_fw": "0.1.8"
+ }
 }

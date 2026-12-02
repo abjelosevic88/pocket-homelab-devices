@@ -288,6 +288,20 @@ the server does this:
 
 ---
 
+## Moving a device to another WiFi network
+
+`ssid` and `pass` are not ordinary settings. The server sends them **once**,
+together, in `config` with a new `config_rev`, when a person asks for it on the
+device page; it never sends them again by itself (not after a restart with
+`config_rev` 0, not when the device reports another network) and keeps no
+desired `ssid`. The password is kept encrypted only until it was sent,
+cancelled or expired (7 days unsent). A later request settles it: the new
+`ssid` (and `config_rev` at least the change's, or 0 after a clock restart)
+= done; the old `ssid` or `ssid`/`pass` in `config_errors` = failed; a third
+network = changed at the device, left alone. A password-only change is done
+with the change's `config_rev`. The NTP Clock needs firmware 0.1.8 (it switches
+at once); the Smart button takes it with a press and uses it from the next.
+
 ## The Smart button
 
 The Smart button (the firmware's "Generic Button") is a one-press device on the same endpoint, with `device_type: "smart-button"`,

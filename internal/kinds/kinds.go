@@ -48,10 +48,13 @@ type Setting struct {
 	Decimals   int      `json:"decimals,omitempty"` // decimal: places after the point
 	Secret     bool     `json:"secret,omitempty"`   // the device reports "****"; never shown in the browser
 	Locked     bool     `json:"locked,omitempty"`   // never changed by the server
-	Reboot     bool     `json:"reboot,omitempty"`   // takes effect after a restart
-	Warn       string   `json:"warn,omitempty"`     // a key of Kind.Warnings shown when it changes
-	Advanced   bool     `json:"advanced,omitempty"` // folded away in the UI
-	DefaultOK  bool     `json:"default_ok"`         // the default passes the validator ("reset to default" is offered)
+	// ReadOnly: the device takes it from the server, but not as an ordinary
+	// setting (ssid / pass go only through a one-time WiFi change)
+	ReadOnly  bool   `json:"read_only,omitempty"`
+	Reboot    bool   `json:"reboot,omitempty"`   // takes effect after a restart
+	Warn      string `json:"warn,omitempty"`     // a key of Kind.Warnings shown when it changes
+	Advanced  bool   `json:"advanced,omitempty"` // folded away in the UI
+	DefaultOK bool   `json:"default_ok"`         // the default passes the validator ("reset to default" is offered)
 }
 
 // Arg is an argument of a command.
@@ -192,6 +195,12 @@ type Kind struct {
 	// so no online/offline, and no command results. The server runs the
 	// device's press action and answers with "result" (the LED).
 	Presses bool `json:"presses"`
+	// WiFiChange: the device can be moved to another WiFi network from the
+	// web (ssid + pass once, in config). MinFW: the oldest firmware that
+	// switches at once ("" = any).
+	WiFiChange *struct {
+		MinFW string `json:"min_fw"`
+	} `json:"wifi_change,omitempty"`
 
 	byKey map[string]*Setting
 }

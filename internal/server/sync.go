@@ -184,6 +184,9 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 	if err != nil {
 		return nil, err
 	}
+	if k.WiFiChange != nil {
+		s.wifiOnSync(ctx, d, k, req, out, base, in.Now)
+	}
 	s.syncs.Add(1)
 	// poll_s only for older firmware: the clock from 0.1.0 reads remote_poll_s from config
 	resp := map[string]any{"config_rev": out.ConfigRev}

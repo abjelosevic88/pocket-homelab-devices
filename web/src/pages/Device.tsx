@@ -1,7 +1,7 @@
 // One device: what it reports, its settings (what you want next to what it
 // has), commands, its history and how it connects.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, V1 } from '../lib/api'
 import { useApp } from '../lib/app-context'
 import { ACTION_LABEL, COMMAND_STATE, fmtReading, fmtUptime, kindIcon, kindOf, seenLabel, settingDef, showValue, signal, stateLabel, useKinds, when } from '../lib/devices'
@@ -15,6 +15,7 @@ import { SetupSteps } from '../components/AddDevice'
 import { LineChart } from '../components/Chart'
 import { FirmwareCard, otaArgs } from '../components/Firmware'
 import { PressesTab, PressLog, PressSummary, usePresses } from '../components/Presses'
+import { WiFiCard } from '../components/WiFi'
 
 type TabId = 'overview' | 'presses' | 'settings' | 'commands' | 'history' | 'connection'
 const TABS: { id: TabId; label: string; icon: string }[] = [
@@ -143,6 +144,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
       </div>
       {kind?.ota && <FirmwareCard d={d} kind={kind} reload={reload} />}
       {kind && kind.events.length > 0 && <Activity id={dev.id} kind={kind} lastSeen={dev.last_seen_at} settings={d.settings} />}
+      {kind?.wifi_change && <WiFiCard d={d} kind={kind} reload={reload} />}
       {kind?.presses && <LastPresses d={d} kind={kind} go={go} />}
       {kind && !kind.presses && <History48 id={dev.id} kind={kind} />}
     </div>
@@ -315,7 +317,7 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
             </div>
             {g.id === 'weather' && d.weather && <WeatherPanel w={d.weather} id={d.device.id} />}
             {g.id === 'weather' && <p className="muted small group-note">Pick a place and the name, coordinates and time zone are filled in together. A town typed into Place name gets its coordinates when you save.{!weatherOn && <> Your own places come from Pocket Weather. <CoreHint /></>}</p>}
-            {g.id === 'wifi' && <p className="muted small group-note">{kind.warnings.wifi}</p>}
+            {g.id === 'wifi' && <p className="muted small group-note">{kind.wifi_change ? <>The network is changed once, not as a setting: <Link className="linkish" to="?wifi=move">Move to another network</Link> on the Overview. </> : null}{kind.warnings.wifi}</p>}
             {g.id === 'server' && <p className="muted small group-note">The server address and the token are typed in at the device itself; the server never changes them.</p>}
             {defs.map(def => <SettingLine key={def.key} waitLabel={kind.presses ? 'Waiting for the next press' : 'Waiting for the device'} def={def} row={rows[def.key]} value={value(def)} draft={def.key in draft} error={errors[def.key]} busy={busy}
               onChange={v => set(def.key, v)} onReset={() => save({}, [def.key])} onUndo={() => { setDraft(x => { const n = { ...x }; delete n[def.key]; return n }); setErrors(x => ({ ...x, [def.key]: '' })) }} />)}
@@ -350,7 +352,7 @@ function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, o
   if (row?.pending) meta.push(<span key="p" className="tag pending"><Icon name="hourglass" size={12} />{waitLabel}{differs ? ` · it has ${showValue(def, reported)}` : ''}</span>)
   if (row?.error) meta.push(<span key="e" className="tag bad"><Icon name="alert" size={12} />Refused: {row.error}</span>)
   if (def.secret && row) meta.push(<span key="s" className="tag">{row.secret_set ? 'Set here' : reported === '****' ? 'Set at the device' : 'Not set'}</span>)
-  const canReset = !def.locked && !def.secret && def.default_ok && !draft && (row?.desired ?? reported) !== null && (row?.desired ?? reported) !== def.default && !(def.type === 'coord' && Number(row?.desired ?? reported) === Number(def.default))
+  const canReset = !def.locked && !def.read_only && !def.secret && def.default_ok && !draft && (row?.desired ?? reported) !== null && (row?.desired ?? reported) !== def.default && !(def.type === 'coord' && Number(row?.desired ?? reported) === Number(def.default))
   return (
     <div className={`set-line ${draft ? 'is-draft' : ''} ${error ? 'is-bad' : ''}`}>
       <div className="set-line-text">
@@ -360,7 +362,7 @@ function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, o
         {error && <div className="bad small">{error}</div>}
       </div>
       <div className="set-line-ctl">
-        {def.locked
+        {def.locked || def.read_only
           ? <span className="locked-val mono">{def.secret ? (reported ? 'set' : 'empty') : showValue(def, reported)}</span>
           : <SettingControl def={def} value={value} onChange={onChange} disabled={busy} />}
         {draft && <button type="button" className="btn ghost sm icon-only" title="Undo" aria-label="Undo" onClick={onUndo}><Icon name="undo" size={14} /></button>}
