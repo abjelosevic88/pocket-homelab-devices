@@ -55,7 +55,7 @@ export interface ActiveAlert { id: string; label: string; level: 'info' | 'warni
 export type ReadingValue = number | boolean | string
 export interface Device {
   id: number; kind: string; kind_name: string; name: string; hw_id: string; location: string; notes: string
-  token_hint: string; token_at: string; poll_s: number; desired_rev: number; applied_rev: number
+  token_hint: string; token_at: string; desired_rev: number; applied_rev: number
   first_seen_at: string; last_seen_at: string; last_ip: string
   status: Record<string, unknown>; config_errors: Record<string, string>
   notify_offline: boolean; demo: boolean; created_at: string; updated_at: string

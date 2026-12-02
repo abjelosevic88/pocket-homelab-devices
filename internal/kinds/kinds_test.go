@@ -279,7 +279,7 @@ func TestEveryKind(t *testing.T) {
 		if k.Poll.Min < 10 || k.Poll.Default < k.Poll.Min || k.Poll.Default > k.Poll.Max {
 			t.Errorf("%s: poll %+v", k.ID, k.Poll)
 		}
-		if p, ok := k.Setting("remote_poll_s"); !ok || int(*p.Min) != k.Poll.Min || int(*p.Max) != k.Poll.Max {
+		if p, ok := k.Setting("remote_poll_s"); !ok || int(*p.Min) != k.Poll.Min || int(*p.Max) != k.Poll.Max || p.Default != strconv.Itoa(k.Poll.Default) || p.Locked {
 			t.Errorf("%s: remote_poll_s must match the poll range", k.ID)
 		}
 		if _, err := k.NormalizeHWID(k.HWID.Example); err != nil {

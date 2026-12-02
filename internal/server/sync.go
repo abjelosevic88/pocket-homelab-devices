@@ -176,6 +176,7 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 		return nil, err
 	}
 	s.syncs.Add(1)
+	// poll_s only for older firmware: the clock from 0.1.0 reads remote_poll_s from config
 	resp := map[string]any{"config_rev": out.ConfigRev, "poll_s": out.PollS}
 	if out.Config != nil {
 		resp["config"] = out.Config
@@ -432,10 +433,8 @@ func deviceOnline(d *store.Device, now time.Time) bool {
 	if err != nil {
 		return false
 	}
-	poll := d.PollS
-	if poll <= 0 {
-		poll = 30
-	}
+	k, _ := kinds.Get(d.Kind)
+	poll := d.PollWindowS(k)
 	return now.Sub(t) <= time.Duration(3*poll)*time.Second+15*time.Second
 }
 

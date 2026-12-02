@@ -36,8 +36,10 @@ set through this protocol; the console stays as it is.
 
 ## The one endpoint: `POST /api/v1/device/sync`
 
-The clock calls it every `poll_s` seconds (default 30, the server may change
-it in every answer, limits 10 .. 3600) and also right after it starts.
+The clock calls it every `remote_poll_s` seconds (a clock setting: default 30,
+limits 10 .. 3600, changed through `config` like any other setting) and also
+right after it starts. A new value counts from the next call, a shorter one at
+once.
 
 ### Request (clock to server)
 
@@ -93,7 +95,8 @@ it in every answer, limits 10 .. 3600) and also right after it starts.
   the console and keeps the old value when it refuses one.
 - `commands`: things to do now, in order. Delivery is *at most once*: the server
   removes a command from its queue when it sends it.
-- `poll_s`: next poll interval (optional).
+- `poll_s`: the same value as the setting `remote_poll_s`, only for firmware
+  before 0.1.0. From 0.1.0 the clock ignores it; the interval is the setting.
 - `time`: the server's clock, in every answer: `unix` (seconds) and `unix_ms`
   (milliseconds since 1970 UTC). A clock in server mode uses it instead of NTP.
   `tz` here is informational; the time zone the clock applies is the setting
@@ -186,7 +189,7 @@ Type: `text`, `number` (integer with range), `bool` (`on`/`off`), `hhmm`
 | `remote` | bool | | off | the clock talks to the server (never changed by it) |
 | `server_url` | text | https URL, 1 .. 96 | empty | never changed by the server |
 | `device_token` | text (secret) | 12 .. 64 | empty | never changed by the server |
-| `remote_poll_s` | number | 10 .. 3600 | 30 | default poll interval when the server gives none |
+| `remote_poll_s` | number | 10 .. 3600 | 30 | seconds between two calls; set here or at the console |
 
 The authoritative list of keys and rules is `app/cfg/src/cfg.c`; the server
 keeps its own copy of this table (key, type, range, default, group, label,
@@ -237,7 +240,9 @@ the server does this:
   without coordinates is looked up (Pocket Weather search, else Open-Meteo
   geocoding) and saved with its `lat` / `lon` in the same revision; when the
   town is not found the page says so.
-- **Online** = seen within three `poll_s` intervals plus 15 seconds.
+- **Online** = seen within three check-in intervals plus 15 seconds. The
+  interval is `remote_poll_s` (set here, else what the clock reports, else the
+  default); while a shorter one waits to be delivered the old one still counts.
 - **Rate limits**: per device a bucket of 6 calls refilled one every 5 seconds;
   per client address, 20 failed tokens or unknown devices in 10 minutes. Both
   answer `429` with `Retry-After`.

@@ -719,3 +719,63 @@ func TestPlugCommandsAndLimit(t *testing.T) {
 		t.Fatalf("overload alert at 3600 W: %v", al)
 	}
 }
+
+// The check-in interval is the setting remote_poll_s: set here it goes out in
+// config with a new revision (poll_s carries the same value for older
+// firmware); out of range is refused; the old device field is gone.
+func TestPollIntervalIsASetting(t *testing.T) {
+	a := newApp(t, nil)
+	id, _, c, cl := a.addClock(a.alice, "9C139E4E3C60")
+	path := fmt.Sprintf("/api/v1/devices/%d", id)
+	a.sync(cl, c)
+	d := a.ok(a.alice, "GET", path, nil)
+	if _, has := d["device"].(map[string]any)["poll_s"]; has {
+		t.Fatalf("poll_s is still a device field: %v", d["device"])
+	}
+	if s := settingOf(t, d, "remote_poll_s"); s["reported"] != "30" || s["desired"] != nil {
+		t.Fatalf("remote_poll_s row before: %v", s)
+	}
+	old := c.Rev()
+
+	for _, bad := range []any{5, "5000", 12.5} {
+		code, m, _ := a.call(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"remote_poll_s": bad}})
+		errs, _ := m["errors"].(map[string]any)
+		if code != 400 || errs["remote_poll_s"] == nil || !strings.HasPrefix(fmt.Sprint(m["error"]), "Server poll interval: ") {
+			t.Fatalf("remote_poll_s=%v: %d %v", bad, code, m)
+		}
+	}
+	code, m, _ := a.call(a.alice, "PUT", path, map[string]any{"poll_s": 60})
+	if code != 400 || !strings.Contains(fmt.Sprint(m["error"]), "remote_poll_s") {
+		t.Fatalf("the old poll_s field was accepted: %d %v", code, m)
+	}
+
+	d = a.ok(a.alice, "PUT", path+"/settings", map[string]any{"values": map[string]any{"remote_poll_s": "60"}})
+	if s := settingOf(t, d, "remote_poll_s"); s["desired"] != "60" || s["reported"] != "30" || s["pending"] != true {
+		t.Fatalf("remote_poll_s row after the change: %v", s)
+	}
+	body, _ := json.Marshal(map[string]any{"device_id": "9C139E4E3C60", "fw": "test", "config_rev": old})
+	_, ans := a.rawSync(cl.Token, body)
+	cfg, _ := ans["config"].(map[string]any)
+	if len(cfg) != 1 || cfg["remote_poll_s"] != "60" || num(ans, "config_rev") <= float64(old) || num(ans, "poll_s") != 60 {
+		t.Fatalf("answer: %v", ans)
+	}
+
+	a.sync(cl, c) // the clock takes it …
+	if c.Get("remote_poll_s") != "60" || c.PollS != 60 {
+		t.Fatalf("clock: remote_poll_s=%s poll=%d", c.Get("remote_poll_s"), c.PollS)
+	}
+	a.sync(cl, c) // … and reports it back
+	d = a.ok(a.alice, "GET", path, nil)
+	if s := settingOf(t, d, "remote_poll_s"); s["reported"] != "60" || s["pending"] != false {
+		t.Fatalf("remote_poll_s row once applied: %v", s)
+	}
+
+	// changed at the clock's console: adopted, and poll_s follows
+	c.Set("remote_poll_s", "120")
+	a.sync(cl, c)
+	b2, _ := json.Marshal(c.Request())
+	_, ans = a.rawSync(cl.Token, b2)
+	if num(ans, "poll_s") != 120 {
+		t.Fatalf("after a console change: %v", ans)
+	}
+}

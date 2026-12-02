@@ -64,7 +64,7 @@ export default function DevicePage() {
       {tab === 'settings' && kind && <SettingsTab d={d} kind={kind} onSaved={x => { setD(x); announceChange() }} />}
       {tab === 'commands' && kind && <CommandsTab d={d} kind={kind} />}
       {tab === 'history' && kind && <HistoryTab d={d} kind={kind} />}
-      {tab === 'connection' && kind && <ConnectionTab d={d} kind={kind} onSaved={x => { setD(x); announceChange() }} />}
+      {tab === 'connection' && kind && <ConnectionTab d={d} kind={kind} go={go} onSaved={x => { setD(x); announceChange() }} />}
     </div>
   )
 }
@@ -93,7 +93,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
       const sub = r.sub ? kind?.readings.find(x => x.key === r.sub) : undefined
       return { key: r.key, label: r.label, value: fmtReading(r, v), sub: sub && dev.readings[sub.key] !== undefined && dev.readings[sub.key] !== '' ? `${sub.label}: ${fmtReading(sub, dev.readings[sub.key])}` : undefined, icon: r.icon || 'dot', tone: alertReadings.has(r.key) ? 'bad' : r.type === 'bool' && v ? 'on' : '' }
     }),
-    { key: '_seen', label: 'Last check-in', value: seenLabel(dev), sub: dev.state === 'online' ? `every ${fmtEvery(dev.poll_s)}` : 'offline', icon: 'refresh', tone: dev.state === 'online' ? 'ok' : 'bad' },
+    { key: '_seen', label: 'Last check-in', value: seenLabel(dev), sub: dev.state === 'online' ? `every ${fmtEvery(pollEvery(d, kind))}` : 'offline', icon: 'refresh', tone: dev.state === 'online' ? 'ok' : 'bad' },
     { key: '_wifi', label: 'WiFi signal', value: sig.label, sub: s.rssi !== undefined ? `${s.rssi} dBm · ${s.ssid || ''}` : '—', icon: 'wifi', tone: sig.bars <= 1 && s.rssi !== undefined ? 'bad' : '' },
     { key: '_up', label: 'Running for', value: fmtUptime(s.uptime_s), sub: s.reset_reason || '', icon: 'power' },
     { key: '_fw', label: 'Firmware', value: s.fw || '—', sub: kind?.name, icon: 'cpu' },
@@ -145,6 +145,13 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
 const COMMAND_ICON: Record<string, string> = {
   sync_time: 'clock', weather_refresh: 'thermometer', alarm_test: 'volume', identify: 'search', measure_now: 'refresh', clean_fan: 'wind',
   turn_on: 'power', turn_off: 'power', toggle: 'repeat', silence: 'volume-x', calibrate_co2: 'target',
+}
+
+/** The check-in interval in force: what the device reports for remote_poll_s, else the value set here, else the default. */
+function pollEvery(d: DeviceDetail, kind?: Kind): number {
+  const row = d.settings.find(r => r.key === 'remote_poll_s')
+  const n = Number(row?.reported ?? row?.desired ?? kind?.poll.default ?? 30)
+  return n > 0 ? n : 30
 }
 
 function fmtEvery(s: number): string {
@@ -301,7 +308,7 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
             {g.id === 'weather' && d.weather && <WeatherPanel w={d.weather} id={d.device.id} />}
             {g.id === 'weather' && <p className="muted small group-note">Pick a place and the name, coordinates and time zone are filled in together. A town typed into Place name gets its coordinates when you save.{!weatherOn && <> Your own places come from Pocket Weather. <CoreHint /></>}</p>}
             {g.id === 'wifi' && <p className="muted small group-note">{kind.warnings.wifi}</p>}
-            {g.id === 'server' && <p className="muted small group-note">These are typed in at the device itself; the server never changes them.</p>}
+            {g.id === 'server' && <p className="muted small group-note">The server address and the token are typed in at the device itself; the server never changes them.</p>}
             {defs.map(def => <SettingLine key={def.key} def={def} row={rows[def.key]} value={value(def)} draft={def.key in draft} error={errors[def.key]} busy={busy}
               onChange={v => set(def.key, v)} onReset={() => save({}, [def.key])} onUndo={() => { setDraft(x => { const n = { ...x }; delete n[def.key]; return n }); setErrors(x => ({ ...x, [def.key]: '' })) }} />)}
           </section>
@@ -444,7 +451,7 @@ function CommandsTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
   return (
     <div className="stack loose">
       <section className="card">
-        <div className="card-head"><h3>Now</h3><span className="muted small">Reaches the device at its next check-in (every {dev.poll_s} s)</span></div>
+        <div className="card-head"><h3>Now</h3><span className="muted small">Reaches the device at its next check-in (every {fmtEvery(pollEvery(d, kind))})</span></div>
         <div className="cmd-list">
           {everyday.map(c => (
             <div key={c.name} className="cmd-row">
@@ -535,12 +542,13 @@ function HistoryTab({ d, kind }: { d: DeviceDetail; kind: Kind }) {
 
 // ---- connection ----
 
-function ConnectionTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSaved: (d: DeviceDetail) => void }) {
+function ConnectionTab({ d, kind, onSaved, go }: { d: DeviceDetail; kind: Kind; onSaved: (d: DeviceDetail) => void; go: (t: TabId) => void }) {
   const dev = d.device
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [f, setF] = useState({ name: dev.name, location: dev.location, notes: dev.notes, poll_s: String(dev.poll_s) })
+  const [f, setF] = useState({ name: dev.name, location: dev.location, notes: dev.notes })
   const [busy, setBusy] = useState(false)
+  const pollRow = d.settings.find(r => r.key === 'remote_poll_s')
   const [fresh, setFresh] = useState<DeviceDetail | null>(null)
   const [ask, setAsk] = useState<'token' | 'delete' | null>(null)
   const save = async (patch: Record<string, unknown>) => {
@@ -568,9 +576,13 @@ function ConnectionTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSa
       </section>
       <section className="card">
         <div className="card-head"><h3>Checking in</h3></div>
-        <SettingRow title="Check in every" help={`Seconds between two check-ins (${kind.poll.min} to ${kind.poll.max}). Changes and commands reach the device within this time; it counts as offline after three missed check-ins.`}>
-          <span className="num-field"><input type="number" min={kind.poll.min} max={kind.poll.max} value={f.poll_s} onChange={e => setF({ ...f, poll_s: e.target.value })} onBlur={() => Number(f.poll_s) !== dev.poll_s && save({ poll_s: Number(f.poll_s) })} /><span className="muted small">s</span></span>
-        </SettingRow>
+        {pollRow && <SettingRow title={settingDef(kind, 'remote_poll_s')?.label || 'Check in every'} help="A setting of the device: it reaches it at the next check-in. It counts as offline after three missed check-ins.">
+          <span className="row">
+            <span className="tnum">{fmtEvery(pollEvery(d, kind))}</span>
+            {pollRow.pending && <span className="tag pending"><Icon name="hourglass" size={12} />{pollRow.desired} s waiting for the device</span>}
+            <button type="button" className="btn sm" onClick={() => go('settings')}>Change</button>
+          </span>
+        </SettingRow>}
         <SettingRow title="Tell me when it goes offline" help="Through your notification address (Settings → Notifications)."><Switch checked={dev.notify_offline} onChange={v => save({ notify_offline: v })} label="Offline alert" /></SettingRow>
         <dl className="set-dl mt">
           <div><dt>{kind.hw_id.label}</dt><dd className="mono">{dev.hw_id}</dd></div>

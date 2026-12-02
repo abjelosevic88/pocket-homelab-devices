@@ -254,7 +254,6 @@ type deviceIn struct {
 	HWID          string `json:"hw_id"`
 	Location      string `json:"location"`
 	Notes         string `json:"notes"`
-	PollS         int    `json:"poll_s"`
 	NotifyOffline *bool  `json:"notify_offline"`
 }
 
@@ -289,7 +288,7 @@ func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	token := store.NewDeviceToken()
 	d := &store.Device{Kind: k.ID, Name: in.Name, HWID: hwid, Location: strings.TrimSpace(in.Location), Notes: strings.TrimSpace(in.Notes),
-		TokenHash: store.HashDeviceToken(token), TokenHint: store.NormalizeDeviceToken(token)[:4], PollS: k.Poll.Default, NotifyOffline: in.NotifyOffline == nil || *in.NotifyOffline}
+		TokenHash: store.HashDeviceToken(token), TokenHint: store.NormalizeDeviceToken(token)[:4], NotifyOffline: in.NotifyOffline == nil || *in.NotifyOffline}
 	if err := s.store.CreateDevice(ctx, actorID(ctx), d, actorName(ctx)); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			writeErr(w, http.StatusConflict, "a device with this "+strings.ToLower(k.HWID.Label)+" is already on this server")
@@ -319,7 +318,6 @@ func (s *Server) handleUpdateDevice(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	k, _ := kinds.Get(d.Kind)
 	oldName := d.Name
 	if keys["name"] {
 		if n := strings.TrimSpace(in.Name); n != "" && len([]rune(n)) <= 80 {
@@ -336,15 +334,8 @@ func (s *Server) handleUpdateDevice(w http.ResponseWriter, r *http.Request) {
 		d.Notes = strings.TrimSpace(in.Notes)
 	}
 	if keys["poll_s"] {
-		lo, hi := 10, 3600
-		if k != nil {
-			lo, hi = k.Poll.Min, k.Poll.Max
-		}
-		if in.PollS < lo || in.PollS > hi {
-			writeErr(w, http.StatusBadRequest, fmt.Sprintf("check in every %d to %d seconds", lo, hi))
-			return
-		}
-		d.PollS = in.PollS
+		writeErr(w, http.StatusBadRequest, `the check-in interval is now the device setting remote_poll_s: PUT /api/v1/devices/{id}/settings with {"values":{"remote_poll_s":"60"}}`)
+		return
 	}
 	if keys["notify_offline"] && in.NotifyOffline != nil {
 		d.NotifyOffline = *in.NotifyOffline
@@ -467,7 +458,7 @@ func (s *Server) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request)
 		values[key] = n
 	}
 	if len(errs) > 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "some values are not right", "errors": errs})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": settingErrors(k, errs), "errors": errs})
 		return
 	}
 	// a town typed without coordinates: look them up, or say why the
@@ -695,4 +686,23 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// settingErrors says in one line what is wrong: "Server poll interval: 10 to
+// 3600 s" for one value, a count for several.
+func settingErrors(k *kinds.Kind, errs map[string]string) string {
+	if len(errs) > 1 {
+		return fmt.Sprintf("%d values are not right", len(errs))
+	}
+	for key, why := range errs {
+		st, ok := k.Setting(key)
+		if !ok {
+			return key + ": " + why
+		}
+		if st.Unit != "" && (st.Type == "number" || st.Type == "decimal") && strings.Contains(why, " to ") {
+			why += " " + st.Unit
+		}
+		return st.Label + ": " + why
+	}
+	return "some values are not right"
 }

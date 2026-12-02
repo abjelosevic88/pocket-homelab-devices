@@ -687,13 +687,12 @@
    "key": "remote_poll_s",
    "type": "number",
    "group": "server",
-   "label": "Check in every (fallback)",
-   "help": "Used only when the server gives no interval.",
+   "label": "Server poll interval",
+   "help": "Seconds between two check-ins with the server (10 to 3600). Changes and commands reach the clock within this time; it counts as offline after three missed check-ins. Kept in the clock, so it can be changed at its console too.",
    "default": "30",
    "min": 10,
    "max": 3600,
-   "unit": "s",
-   "advanced": true
+   "unit": "s"
   }
  ],
  "commands": [

@@ -62,7 +62,7 @@ func (s *Server) seedDemo(ctx context.Context, owner int64) error {
 		k, _ := kinds.Get(sp.kind)
 		live := sp.offlineFor == 0
 		d := &store.Device{Kind: k.ID, Name: sp.name, HWID: sp.hwid, Location: sp.location, TokenHash: store.HashToken(store.RandomToken(20)),
-			TokenHint: "demo00", PollS: k.Poll.Default, NotifyOffline: true, Demo: live}
+			TokenHint: "demo00", NotifyOffline: true, Demo: live}
 		if err := s.store.CreateDevice(ctx, owner, d, "demo"); err != nil {
 			return err
 		}

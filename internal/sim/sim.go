@@ -400,9 +400,6 @@ func (d *Device) Apply(resp Response) {
 	d.sent = 0
 	d.errors = map[string]string{}
 	d.results = nil
-	if resp.PollS >= d.Kind.Poll.Min && resp.PollS <= d.Kind.Poll.Max {
-		d.PollS = resp.PollS
-	}
 	if resp.ConfigRev != d.rev {
 		keys := make([]string, 0, len(resp.Config))
 		for k := range resp.Config {
@@ -429,6 +426,10 @@ func (d *Device) Apply(resp Response) {
 			}
 		}
 		d.rev = resp.ConfigRev
+		// like the clock from firmware 0.1.0: the interval is the setting remote_poll_s, poll_s is ignored
+		if n, err := strconv.Atoi(d.config["remote_poll_s"]); err == nil && n > 0 {
+			d.PollS = n
+		}
 	}
 	for _, cmd := range resp.Commands {
 		id, _ := cmd["id"].(string)

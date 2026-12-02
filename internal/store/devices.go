@@ -13,7 +13,8 @@ import (
 	"github.com/abjelosevic88/pocket-homelab-devices/internal/kinds"
 )
 
-const deviceCols = `id, user_id, kind, name, hw_id, location, notes, token_hash, token_hint, token_at, poll_s, desired_rev, applied_rev,
+const deviceCols = `id, user_id, kind, name, hw_id, location, notes, token_hash, token_hint, token_at,
+	COALESCE((SELECT value FROM device_settings WHERE device_id = devices.id AND key = 'remote_poll_s'), ''), desired_rev, applied_rev,
 	first_seen_at, last_seen_at, last_ip, status, reported, config_errors, online, notify_offline, demo, created_at, updated_at, alerts`
 
 type scanner interface{ Scan(...any) error }
@@ -22,7 +23,7 @@ func scanDevice(r scanner) (*Device, error) {
 	var d Device
 	var status, reported, errs, alerts string
 	var online, notifyOff, demo int
-	if err := r.Scan(&d.ID, &d.UserID, &d.Kind, &d.Name, &d.HWID, &d.Location, &d.Notes, &d.TokenHash, &d.TokenHint, &d.TokenAt, &d.PollS,
+	if err := r.Scan(&d.ID, &d.UserID, &d.Kind, &d.Name, &d.HWID, &d.Location, &d.Notes, &d.TokenHash, &d.TokenHint, &d.TokenAt, &d.PollSet,
 		&d.DesiredRev, &d.AppliedRev, &d.FirstSeenAt, &d.LastSeenAt, &d.LastIP, &status, &reported, &errs, &online, &notifyOff, &demo,
 		&d.CreatedAt, &d.UpdatedAt, &alerts); err != nil {
 		return nil, notFound(err)
@@ -48,11 +49,8 @@ func mustJSON(v any) string {
 
 // CreateDevice adds a device; a hardware id already on the box is a conflict.
 func (s *Store) CreateDevice(ctx context.Context, uid int64, d *Device, actor string) error {
-	if d.PollS == 0 {
-		d.PollS = 30
-	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO devices (user_id, kind, name, hw_id, location, notes, token_hash, token_hint, poll_s, notify_offline, demo)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, d.Kind, d.Name, d.HWID, d.Location, d.Notes, d.TokenHash, d.TokenHint, d.PollS, boolInt(d.NotifyOffline), boolInt(d.Demo))
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO devices (user_id, kind, name, hw_id, location, notes, token_hash, token_hint, notify_offline, demo)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, d.Kind, d.Name, d.HWID, d.Location, d.Notes, d.TokenHash, d.TokenHint, boolInt(d.NotifyOffline), boolInt(d.Demo))
 	if err != nil {
 		return conflict(err)
 	}
@@ -112,10 +110,11 @@ func (s *Store) DemoDevices(ctx context.Context) ([]Device, error) {
 	return s.listDevices(ctx, `WHERE demo = 1 ORDER BY id`)
 }
 
-// UpdateDevice saves the name, place, notes, check-in interval and the offline alert.
+// UpdateDevice saves the name, place, notes and the offline alert (the
+// check-in interval is the device setting remote_poll_s).
 func (s *Store) UpdateDevice(ctx context.Context, uid int64, d *Device) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE devices SET name = ?, location = ?, notes = ?, poll_s = ?, notify_offline = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
-		d.Name, d.Location, d.Notes, d.PollS, boolInt(d.NotifyOffline), Now(), uid, d.ID)
+	res, err := s.DB.ExecContext(ctx, `UPDATE devices SET name = ?, location = ?, notes = ?, notify_offline = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
+		d.Name, d.Location, d.Notes, boolInt(d.NotifyOffline), Now(), uid, d.ID)
 	return affected(res, err)
 }
 
@@ -287,7 +286,7 @@ type SyncOut struct {
 	CameOnline bool              // seen again after being marked offline
 	FirstSeen  bool              // the very first check-in
 	Refused    map[string]string // refusals not reported before
-	PollS      int
+	PollS      int               // the check-in interval in force after this call (poll_s for older firmware)
 	TZ         string
 	NewEvents  []Event // events stored now for the first time
 }
@@ -314,7 +313,7 @@ func (s *Store) Sync(ctx context.Context, d *Device, k *kinds.Kind, in SyncIn) (
 		return nil, err
 	}
 	now := in.Now.UTC().Format(time.RFC3339Nano)
-	out := &SyncOut{PollS: cur.PollS, Refused: map[string]string{}}
+	out := &SyncOut{Refused: map[string]string{}}
 
 	// command results
 	for _, r := range in.Results {
@@ -383,6 +382,14 @@ func (s *Store) Sync(ctx context.Context, d *Device, k *kinds.Kind, in SyncIn) (
 		out.Config = Diff(k, desired, reported, in.ConfigRev)
 	}
 	out.ConfigRev = rev
+	// in step, the device's own value won above; otherwise the one set here is on its way
+	poll := Device{Reported: reported}
+	if dv, ok := desired["remote_poll_s"]; ok {
+		if _, has := reported["remote_poll_s"]; !has || in.ConfigRev < rev {
+			poll.PollSet = dv.Value
+		}
+	}
+	out.PollS = poll.PollS(k)
 	for key, why := range out.Refused {
 		if _, logged := desired[key]; logged && in.ConfigRev >= rev {
 			continue // logged above with the value

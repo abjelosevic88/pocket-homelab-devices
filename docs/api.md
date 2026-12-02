@@ -19,7 +19,7 @@ The devices themselves use one endpoint with their own token: `POST /api/v1/devi
 | `GET /overview` | Counts: `total`, `online`, `offline`, `new`, `pending`, `alerts` — for Homepage |
 | `POST /devices` | `{"kind":"climate-sensor","name":"Bathroom","hw_id":"A1:B2:C3:D4:E5:F6","location":"Bathroom"}` (`kind` is required) → the device plus `token` (shown only here) and `setup` (the console lines) |
 | `GET /devices/{id}` | `{device, settings, server_url}`; `settings` is one row per key: `desired` (set here; never a secret), `reported` (what the device has; secrets as `****`), `pending`, `error` |
-| `PUT /devices/{id}` | `name`, `location`, `notes`, `poll_s` (check-in interval handed to the device), `notify_offline` |
+| `PUT /devices/{id}` | `name`, `location`, `notes`, `notify_offline` (the check-in interval is the setting `remote_poll_s`: `PUT /devices/{id}/settings`; `poll_s` here is refused) |
 | `DELETE /devices/{id}` | Remove it and its history; its token stops working |
 | `POST /devices/{id}/token` | A new token (the old one stops at once) with the console lines |
 | `PUT /devices/{id}/settings` | `{"values":{"alarm":"on","alarm_time":"06:30"},"reset":["brightness"]}` — checked with the device's own rules; one wrong value and nothing is saved (`400 {"errors":{key: why}}`). Values may be strings, numbers or booleans. Settings the server never changes (`remote`, `server_url`, `device_token`) are refused. |

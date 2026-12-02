@@ -286,7 +286,7 @@ type exportDevice struct {
 	HWID          string                 `json:"hw_id"`
 	Location      string                 `json:"location"`
 	Notes         string                 `json:"notes"`
-	PollS         int                    `json:"poll_s"`
+	PollS         int                    `json:"poll_s,omitempty"` // exports before 0.5.0; now the setting remote_poll_s
 	NotifyOffline bool                   `json:"notify_offline"`
 	TokenHash     string                 `json:"token_hash"`
 	TokenHint     string                 `json:"token_hint"`
@@ -319,7 +319,7 @@ func (s *Server) handleExportJSON(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		k, _ := kinds.Get(d.Kind)
-		e := exportDevice{Kind: d.Kind, Name: d.Name, HWID: d.HWID, Location: d.Location, Notes: d.Notes, PollS: d.PollS, NotifyOffline: d.NotifyOffline,
+		e := exportDevice{Kind: d.Kind, Name: d.Name, HWID: d.HWID, Location: d.Location, Notes: d.Notes, NotifyOffline: d.NotifyOffline,
 			TokenHash: d.TokenHash, TokenHint: d.TokenHint, DesiredRev: d.DesiredRev, Settings: []store.DesiredSetting{}, Reported: map[string]string{},
 			LastSeenAt: d.LastSeenAt, CreatedAt: d.CreatedAt}
 		desired, _ := s.store.Desired(ctx, uid, d.ID)
@@ -360,13 +360,13 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="pocket-devices.csv"`)
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"name", "kind", "hw_id", "location", "state", "last_seen_at", "firmware", "ip", "poll_s", "desired_rev", "applied_rev", "notes", "created_at"})
+	_ = cw.Write([]string{"name", "kind", "hw_id", "location", "state", "last_seen_at", "firmware", "ip", "remote_poll_s", "desired_rev", "applied_rev", "notes", "created_at"})
 	now := time.Now()
 	for i := range ds {
 		v := s.view(ctx, &ds[i], now)
 		fw, _ := v.Summary["fw"].(string)
 		ip, _ := v.Summary["ip"].(string)
-		_ = cw.Write([]string{ds[i].Name, ds[i].Kind, ds[i].HWID, ds[i].Location, v.State, ds[i].LastSeenAt, fw, ip, strconv.Itoa(ds[i].PollS),
+		_ = cw.Write([]string{ds[i].Name, ds[i].Kind, ds[i].HWID, ds[i].Location, v.State, ds[i].LastSeenAt, fw, ip, pollOf(&ds[i]),
 			strconv.FormatInt(ds[i].DesiredRev, 10), strconv.FormatInt(ds[i].AppliedRev, 10), ds[i].Notes, ds[i].CreatedAt})
 	}
 	cw.Flush()
@@ -404,17 +404,19 @@ func (s *Server) handleImportJSON(w http.ResponseWriter, r *http.Request) {
 			counts["already"]++
 			continue
 		}
-		poll := e.PollS
-		if poll < k.Poll.Min || poll > k.Poll.Max {
-			poll = k.Poll.Default
-		}
-		d := &store.Device{Kind: k.ID, Name: strings.TrimSpace(e.Name), HWID: hwid, Location: e.Location, Notes: e.Notes, PollS: poll,
+		d := &store.Device{Kind: k.ID, Name: strings.TrimSpace(e.Name), HWID: hwid, Location: e.Location, Notes: e.Notes,
 			NotifyOffline: e.NotifyOffline, TokenHash: strings.ToLower(e.TokenHash), TokenHint: e.TokenHint}
 		if err := s.store.CreateDevice(ctx, uid, d, "import"); err != nil {
 			counts["skipped"]++
 			continue
 		}
 		values := map[string]string{}
+		if e.PollS != 0 && e.PollS != k.Poll.Default {
+			// an export from before 0.5.0: the interval was a device field
+			if n, err := k.Normalize("remote_poll_s", strconv.Itoa(e.PollS)); err == nil {
+				values["remote_poll_s"] = n
+			}
+		}
 		for _, st := range e.Settings {
 			row, ok := k.Setting(st.Key)
 			if !ok || row.Locked || row.Secret {
@@ -430,4 +432,10 @@ func (s *Server) handleImportJSON(w http.ResponseWriter, r *http.Request) {
 		counts["devices"]++
 	}
 	writeJSON(w, http.StatusOK, counts)
+}
+
+// pollOf is a device's check-in interval in seconds, as text.
+func pollOf(d *store.Device) string {
+	k, _ := kinds.Get(d.Kind)
+	return strconv.Itoa(d.PollS(k))
 }

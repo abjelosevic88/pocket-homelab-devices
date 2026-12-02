@@ -1,6 +1,12 @@
 package store
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/abjelosevic88/pocket-homelab-devices/internal/kinds"
+)
 
 // User is an account on this box.
 type User struct {
@@ -34,7 +40,7 @@ type Device struct {
 	TokenHash     string            `json:"-"`
 	TokenHint     string            `json:"token_hint"`
 	TokenAt       string            `json:"token_at"`
-	PollS         int               `json:"poll_s"`
+	PollSet       string            `json:"-"` // remote_poll_s set here, "" = not set (see PollS)
 	DesiredRev    int64             `json:"desired_rev"`
 	AppliedRev    int64             `json:"applied_rev"`
 	FirstSeenAt   string            `json:"first_seen_at"`
@@ -121,4 +127,43 @@ type Settings struct {
 	WeatherURL       string `json:"weather_url"`
 	WeatherToken     string `json:"weather_token"`
 	WeatherPublicURL string `json:"weather_public_url"`
+}
+
+// PollS is the check-in interval in seconds: the setting remote_poll_s set
+// here, else what the device reports, else the kind's default.
+func (d *Device) PollS(k *kinds.Kind) int {
+	if n := pollValue(k, d.PollSet); n > 0 {
+		return n
+	}
+	if n := pollValue(k, d.Reported["remote_poll_s"]); n > 0 {
+		return n
+	}
+	if k != nil && k.Poll.Default > 0 {
+		return k.Poll.Default
+	}
+	return 30
+}
+
+// PollWindowS is the longest the device may take to its next check-in: while
+// a shorter interval waits to be delivered it still counts with its old one.
+func (d *Device) PollWindowS(k *kinds.Kind) int {
+	return max(d.PollS(k), pollValue(k, d.Reported["remote_poll_s"]))
+}
+
+func pollValue(k *kinds.Kind, v string) int {
+	if v == "" {
+		return 0
+	}
+	if k != nil {
+		n, err := k.Normalize("remote_poll_s", v)
+		if err != nil {
+			return 0
+		}
+		v = n
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
 }
