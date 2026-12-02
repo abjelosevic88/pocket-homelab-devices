@@ -23,7 +23,7 @@ export default function Devices() {
           <div className="kind-strip">
             {kinds.map(k => <span key={k.id} className="kind-chip" title={k.summary}><Icon name={kindIcon(k.icon)} size={14} />{k.name}</span>)}
           </div>
-          <p className="muted small">No hardware at hand? <code>pocket-devices simulate -kind generic-button -url … -id … -token …</code> behaves like one.</p>
+          <p className="muted small">No hardware at hand? <code>pocket-devices simulate -kind smart-button -url … -id … -token …</code> behaves like one.</p>
         </div>
       </div>
     )

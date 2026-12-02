@@ -82,7 +82,7 @@ func TestPollMigration(t *testing.T) {
 }
 
 // 0007: a device of the old simulated "button" kind becomes the Smart button
-// (generic-button) and keeps only the settings the real button has.
+// (smart-button) and keeps only the settings the real button has.
 func TestOneSmartButtonMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "d.db")
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(ON)")
@@ -119,7 +119,7 @@ func TestOneSmartButtonMigration(t *testing.T) {
 	}
 	defer s.Close()
 	d, _ := s.DeviceByID(t.Context(), 1)
-	if d.Kind != "generic-button" {
+	if d.Kind != "smart-button" {
 		t.Fatalf("kind %q", d.Kind)
 	}
 	if ds, _ := s.Desired(t.Context(), 1, 1); len(ds) != 1 || ds["wifi_tx"].Value != "12" {

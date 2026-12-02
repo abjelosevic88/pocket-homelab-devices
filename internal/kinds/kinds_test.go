@@ -346,11 +346,11 @@ func TestParseRejectsBrokenKinds(t *testing.T) {
 	}
 }
 
-// The Smart button's (generic-button) table is the one of its server-protocol.md, row by row.
-func TestGenericButtonTable(t *testing.T) {
-	k, ok := Get("generic-button")
+// The Smart button's (smart-button) table is the one of its server-protocol.md, row by row.
+func TestSmartButtonTable(t *testing.T) {
+	k, ok := Get("smart-button")
 	if !ok || !k.Presses || !k.OTA {
-		t.Fatal("generic-button missing, or not a press device with OTA")
+		t.Fatal("smart-button missing, or not a press device with OTA")
 	}
 	want := []struct {
 		key, typ, group, def string

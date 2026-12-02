@@ -576,14 +576,18 @@ func (s *Server) wrongType(ctx context.Context, d *store.Device, said string) st
 			return "" // the simulated kinds send no type
 		}
 	}
-	if said == d.Kind {
+	if k, ok := kinds.Get(d.Kind); ok && k.Is(said) {
 		return ""
 	}
+	added := d.Kind
+	if k, ok := kinds.Get(d.Kind); ok {
+		added = k.Name
+	}
 	name := said
-	if k, ok := kinds.Get(said); ok {
+	if k, ok := kinds.ByDeviceType(said); ok {
 		name = k.Name
 	}
-	why := fmt.Sprintf("this device was added as %s but says it is a %s: remove it and add it again as a %s", d.Kind, said, name)
+	why := fmt.Sprintf("this device was added as %s but says it is a %s (%s): remove it and add it again as a %s", added, name, said, name)
 	key := fmt.Sprintf("wrongtype:%d", d.ID)
 	_, at, ok := s.store.CacheGet(ctx, key)
 	t, err := time.Parse(time.RFC3339Nano, at)

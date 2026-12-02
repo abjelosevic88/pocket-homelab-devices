@@ -40,7 +40,7 @@ var demoSpecs = []demoSpec{
 	{"contact-sensor", "Front door", "60550F1A2B3C", "Hallway", map[string]string{"open_warn_min": "5"}, nil, 0},
 	{"motion-sensor", "Hallway motion", "60550F1A2B40", "Hallway", map[string]string{"hold_s": "120"}, nil, 0},
 	{"smart-plug", "Coffee machine", "E8DB84C1D2E3", "Kitchen", map[string]string{"auto_off_min": "90"}, nil, 0},
-	{"generic-button", "Door button", "C8C9A3B4D5E6", "Hallway", map[string]string{"result_ms": "2000"}, nil, 0},
+	{"smart-button", "Door button", "C8C9A3B4D5E6", "Hallway", map[string]string{"result_ms": "2000"}, nil, 0},
 	{"leak-sensor", "Under the sink", "48E72994B1C0", "Kitchen", map[string]string{"alert_freeze": "off"}, nil, 0},
 }
 

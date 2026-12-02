@@ -397,7 +397,7 @@ func (d *Device) status(now time.Time) map[string]any {
 		voc := 100 + 25*math.Sin(slow/3.1) + 12*math.Max(0, math.Sin((h-17)/8*math.Pi)) + d.rng.Float64()*3
 		return map[string]any{"air": map[string]any{"co2_ppm": round(co2, 0), "pm25": round(math.Max(1, pm), 1), "voc_index": round(voc, 0)},
 			"climate": map[string]any{"temp_c": round(f(daily(now, 22, 1)), 1), "humidity": round(f(daily(now, 45, -5)), 0)}}
-	case "generic-button":
+	case "smart-button":
 		return map[string]any{"battery": map[string]any{"mv": math.Round(d.batteryMV), "percent": batteryPct(d.batteryMV), "charging": d.Charging}}
 	case "contact-sensor":
 		openMin := 0.0

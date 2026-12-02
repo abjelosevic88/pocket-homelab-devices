@@ -1,7 +1,8 @@
 # Generic Button: server protocol (version 1)
 
 In Pocket Devices this device is called **Smart button** (kind
-`generic-button`, the `device_type` the firmware sends). It is the only button.
+`smart-button`). Its firmware now sends `device_type: "smart-button"`; the
+first firmware sent `"generic-button"`, which is still accepted. It is the only button.
 
 Copied from the firmware (`apx-generic-button-fw`, `server-protocol.md`); the
 firmware's copy and `app/cfg/src/cfg.c` are authoritative. The last section

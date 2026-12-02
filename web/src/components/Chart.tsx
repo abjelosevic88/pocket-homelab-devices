@@ -79,6 +79,21 @@ export function LineChart({ points, height = 180, color = 'var(--accent)', kind 
     return out
   }, [lo, hi])
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.min(6, Math.floor((W - L - R) / 80)))))
+  // x labels: every labelEvery-th point and always the last one; a label that
+  // would run into the last one (or the one before it) is left out
+  const xLabels: number[] = []
+  {
+    const width = (i: number) => xfmt(points[i].x).length * 6.6 + 12 // 11px tick text, with a gap
+    const left = (i: number) => (i === 0 ? x(i) : i === n - 1 ? x(i) - width(i) : x(i) - width(i) / 2)
+    const right = (i: number) => (i === 0 ? x(i) + width(i) : i === n - 1 ? x(i) : x(i) + width(i) / 2)
+    for (let i = 0; i < n; i += labelEvery) {
+      if (!xLabels.length || left(i) >= right(xLabels[xLabels.length - 1])) xLabels.push(i)
+    }
+    if (n > 1 && xLabels[xLabels.length - 1] !== n - 1) {
+      while (xLabels.length && right(xLabels[xLabels.length - 1]) > left(n - 1)) xLabels.pop()
+      xLabels.push(n - 1)
+    }
+  }
   const onMove = (e: React.MouseEvent | React.TouchEvent) => {
     const el = e.currentTarget as HTMLElement
     if (!n) return
@@ -102,7 +117,7 @@ export function LineChart({ points, height = 180, color = 'var(--accent)', kind 
         {kind !== 'bar' && path && <path className="line" d={path} stroke={color} />}
         {kind !== 'bar' && path2 && <path className="line line2" d={path2} stroke={color} />}
         {kind !== 'bar' && n <= 60 && points.map((p, i) => p.y === null || Number.isNaN(p.y) ? null : <circle key={i} className="dot" cx={x(i)} cy={y(p.y)} r={2.6} fill={color} />)}
-        {points.map((p, i) => i % labelEvery === 0 || i === n - 1 ? <text key={i} className="tick" x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{xfmt(p.x)}</text> : null)}
+        {xLabels.map(i => <text key={i} className="tick" x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{xfmt(points[i].x)}</text>)}
         {hp && hover !== null && <g><line className="cursor" x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} />{hp.y !== null && !Number.isNaN(hp.y) && <circle cx={x(hover)} cy={y(hp.y)} r={4.5} fill={color} className="dot-hi" />}</g>}
       </svg>
       {hp && <div className="chart-tip" style={{ left: `${((x(hover!) / W) * 100).toFixed(1)}%` }}><b>{hp.y === null || Number.isNaN(hp.y) ? '—' : format(hp.y)}{hp.y2 !== null && hp.y2 !== undefined ? ` / ${format(hp.y2)}` : ''}</b><span>{tipfmt(hp.x)}</span></div>}

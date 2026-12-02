@@ -16,20 +16,20 @@ import (
 
 func (a *app) addButton(auth, mac string) (int64, *sim.Device, *sim.Client) {
 	a.t.Helper()
-	m := a.expect(201, auth, "POST", "/api/v1/devices", map[string]any{"kind": "generic-button", "name": "Door button", "hw_id": mac})
+	m := a.expect(201, auth, "POST", "/api/v1/devices", map[string]any{"kind": "smart-button", "name": "Door button", "hw_id": mac})
 	setup, _ := m["setup"].([]any)
 	tok, _ := m["token"].(string)
 	if len(setup) != 5 || setup[2] != "cfg set server_url https://devices.test" || setup[3] != "cfg set device_token "+tok || setup[4] != "cfg set remote on" {
 		a.t.Fatalf("setup lines: %v", setup)
 	}
-	dev := sim.New("generic-button", mac, 3)
+	dev := sim.New("smart-button", mac, 3)
 	return int64(num(m["device"].(map[string]any), "id")), dev, &sim.Client{URL: a.url, Token: tok}
 }
 
 // The example request of server-protocol.md, as the button sends it.
 func buttonRequest(seq int, long bool, mv int, rev int) []byte {
 	b, _ := json.Marshal(map[string]any{
-		"device_id": "A1B2C3D4E5F6", "device_type": "generic-button", "fw": "0.1.0", "reset_reason": "power-on", "uptime_s": 4, "heap_free": 181076,
+		"device_id": "A1B2C3D4E5F6", "device_type": "smart-button", "fw": "0.1.0", "reset_reason": "power-on", "uptime_s": 4, "heap_free": 181076,
 		"press":      map[string]any{"seq": seq, "long": long, "held_ms": map[bool]int{true: 1000, false: 180}[long]},
 		"battery":    map[string]any{"mv": mv, "percent": max(0, (mv-3300)*100/850), "charging": false},
 		"wifi":       map[string]any{"ssid": "Apolyx", "rssi": -52, "channel": 10, "ip": "192.168.100.68"},
@@ -220,6 +220,17 @@ func TestWrongDeviceType(t *testing.T) {
 	res, m := a.rawSync(tok, b)
 	if res.StatusCode != 404 || !strings.Contains(fmt.Sprint(m["error"]), "Smart button") {
 		t.Fatalf("wrong type: %d %v", res.StatusCode, m)
+	}
+	// a Smart button may say smart-button or, with its first firmware, generic-button
+	id, _, bcl := a.addButton(a.alice, "A1B2C3D4E5FA")
+	for _, typ := range []string{"smart-button", "generic-button"} {
+		body := strings.Replace(strings.Replace(string(buttonRequest(5, false, 3900, 0)), "A1B2C3D4E5F6", "A1B2C3D4E5FA", 1), `"device_type":"smart-button"`, `"device_type":"`+typ+`"`, 1)
+		if res, m := a.rawSync(bcl.Token, []byte(body)); res.StatusCode != 200 || m["result"] == nil {
+			t.Fatalf("%s: %d %v", typ, res.StatusCode, m)
+		}
+	}
+	if d := a.ok(a.alice, "GET", fmt.Sprintf("/api/v1/devices/%d", id), nil)["device"].(map[string]any); d["kind"] != "smart-button" {
+		t.Fatalf("kind %v", d["kind"])
 	}
 	// a clock without device_type stays fine
 	body, _ := json.Marshal(map[string]any{"device_id": "A1B2C3D4E5F8", "fw": "0.1.0", "config_rev": 0})

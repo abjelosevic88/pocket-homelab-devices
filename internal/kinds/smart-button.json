@@ -1,5 +1,8 @@
 {
- "id": "generic-button",
+ "id": "smart-button",
+ "aliases": [
+  "generic-button"
+ ],
  "name": "Smart button",
  "protocol": "pocket-sync/1",
  "category": "button",

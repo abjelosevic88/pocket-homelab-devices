@@ -141,13 +141,16 @@ type Group struct {
 
 // Kind is one kind of hardware.
 type Kind struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Protocol string `json:"protocol"`
-	Summary  string `json:"summary"`
-	Icon     string `json:"icon"`
-	Category string `json:"category"` // clock | sensor | button | switch
-	Power    string `json:"power"`    // mains | usb | battery
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Aliases are other device_type values the firmware may send for this
+	// kind (the Smart button's first firmware said "generic-button").
+	Aliases  []string `json:"aliases,omitempty"`
+	Protocol string   `json:"protocol"`
+	Summary  string   `json:"summary"`
+	Icon     string   `json:"icon"`
+	Category string   `json:"category"` // clock | sensor | button | switch
+	Power    string   `json:"power"`    // mains | usb | battery
 	HWID     struct {
 		Label   string `json:"label"`
 		Help    string `json:"help"`
@@ -315,6 +318,29 @@ func Parse(b []byte) (*Kind, error) {
 		k.Poll.Default, k.Poll.Min, k.Poll.Max = 30, 10, 3600
 	}
 	return &k, nil
+}
+
+// Is says whether a device_type the device sent names this kind.
+func (k *Kind) Is(deviceType string) bool {
+	if deviceType == k.ID {
+		return true
+	}
+	for _, a := range k.Aliases {
+		if a == deviceType {
+			return true
+		}
+	}
+	return false
+}
+
+// ByDeviceType finds the kind a device_type names (its id or an alias).
+func ByDeviceType(t string) (*Kind, bool) {
+	for _, k := range all {
+		if k.Is(t) {
+			return k, true
+		}
+	}
+	return nil, false
 }
 
 // All lists every kind.

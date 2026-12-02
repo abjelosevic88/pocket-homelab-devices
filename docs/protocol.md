@@ -290,9 +290,9 @@ the server does this:
 
 ## The Smart button
 
-The Smart button (the firmware's "Generic Button") is a one-press device on the same endpoint, with `device_type: "generic-button"`,
+The Smart button (the firmware's "Generic Button") is a one-press device on the same endpoint, with `device_type: "smart-button"`,
 a `press` object and `result` in the answer: see
-[generic-button-protocol.md](generic-button-protocol.md).
+[smart-button-protocol.md](smart-button-protocol.md).
 
 ## Other kinds of devices (same protocol, one optional field)
 
@@ -342,7 +342,7 @@ The example kinds (an ESP32 each, MAC as device id, same three console lines):
 | `ntp-clock` NTP Clock | USB | alarm, ringing, outdoor temperature, time sync | – | alarm ringing (stop it), time lost |
 | `climate-sensor` Climate sensor | battery | temperature, humidity, pressure, battery | – | too warm / cold / damp (your limits), battery low |
 | `air-quality` Air quality monitor | USB | CO₂, PM2.5, VOC index, temperature, humidity | – | stuffy air, really bad air, fine dust |
-| `generic-button` Smart button | battery | presses (short / long, see above), battery | – (each press is its own call) | battery low (% or `bat_low_mv`) |
+| `smart-button` Smart button | battery | presses (short / long, see above), battery | – (each press is its own call) | battery low (% or `bat_low_mv`) |
 | `contact-sensor` Door & window sensor | battery | open/closed, open for (min), battery | `opened`, `closed` | left open, battery low |
 | `motion-sensor` Motion sensor | battery | motion, brightness (lux), battery | `motion`, `quiet` | battery low |
 | `smart-plug` Smart plug | mains | on/off, power (W), energy (kWh), voltage | `switched` (state, by) | too much power |
