@@ -156,6 +156,14 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 		reported = in.Config
 	}
 	values := k.Values(statusMap, reported)
+	// the outdoor temperature from here (kinds with server_weather): into the
+	// answer, and kept as the temp_c reading when the device sends none
+	temp := s.weatherFor(ctx, d, k, reported)
+	if temp != nil {
+		if _, has := values["temp_c"]; !has {
+			values["temp_c"] = *temp
+		}
+	}
 	in.Readings = map[string]float64{}
 	for _, r := range k.Readings {
 		if f, ok := values[r.Key].(float64); ok && r.Chart && !math.IsNaN(f) && !math.IsInf(f, 0) {
@@ -183,11 +191,15 @@ func (s *Server) syncDevice(ctx context.Context, d *store.Device, raw []byte, re
 		}
 		resp["commands"] = cmds
 	}
-	t := map[string]any{"unix": time.Now().Unix()}
+	now := time.Now()
+	t := map[string]any{"unix": now.Unix(), "unix_ms": now.UnixMilli()}
 	if out.TZ != "" {
 		t["tz"] = out.TZ
 	}
 	resp["time"] = t
+	if temp != nil {
+		resp["weather"] = map[string]any{"temp_c": *temp}
+	}
 	raised, cleared := s.checkAlerts(ctx, d, k, values, reported)
 	s.afterSync(d, k, out, raised, cleared, values)
 	return resp, nil

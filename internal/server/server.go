@@ -15,6 +15,7 @@ import (
 
 	core "github.com/abjelosevic88/pocket-homelab-core/sdk"
 	"github.com/abjelosevic88/pocket-homelab-devices/internal/config"
+	"github.com/abjelosevic88/pocket-homelab-devices/internal/openmeteo"
 	"github.com/abjelosevic88/pocket-homelab-devices/internal/store"
 )
 
@@ -46,6 +47,9 @@ type Server struct {
 	coreErr  string
 	resolved map[string]resolvedURL
 	modesMu  sync.Mutex // one connection-mode report at a time
+
+	om *openmeteo.Client // outdoor temperature without Pocket Weather, town search
+	wx *wxFeed           // the outdoor temperature fetches in flight
 }
 
 type resolvedURL struct {
@@ -57,7 +61,9 @@ type resolvedURL struct {
 func New(cfg *config.Config, st *store.Store, log *slog.Logger, webFS fs.FS) *Server {
 	return &Server{cfg: cfg, store: st, log: log, webFS: webFS, started: time.Now(), oidc: &oidcProvider{}, limits: newLimits(), demo: map[int64]*demoDev{},
 		core:     core.New(cfg.CoreURL, core.Options{DB: st.DB, TokenFile: cfg.DataDir + "/core.token", UserAgent: cfg.UserAgent}),
-		resolved: map[string]resolvedURL{}}
+		resolved: map[string]resolvedURL{},
+		om:       openmeteo.New(cfg.OpenMeteoURL, cfg.OpenMeteoGeocodingURL, cfg.UserAgent),
+		wx:       newWxFeed()}
 }
 
 // Bootstrap seeds the first admin (if configured), the owner's integration

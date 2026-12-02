@@ -173,6 +173,10 @@ type Kind struct {
 	Alerts   []Alert           `json:"alerts"`
 	Events   []Event           `json:"events"`
 	Warnings map[string]string `json:"warnings"`
+	// ServerWeather: the server fetches the outdoor temperature for the
+	// device's place (settings place / lat / lon, every weather_poll
+	// minutes) and puts it in every sync answer as "weather": {"temp_c": n}.
+	ServerWeather bool `json:"server_weather"`
 
 	byKey map[string]*Setting
 }

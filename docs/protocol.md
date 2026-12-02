@@ -78,7 +78,8 @@ it in every answer, limits 10 .. 3600) and also right after it starts.
   "config": { "brightness": "60", "alarm": "on", "alarm_time": "06:30" },
   "commands": [ { "id": "c-43", "name": "reboot" } ],
   "poll_s": 30,
-  "time": { "unix": 1764000012, "tz": "CET-1CEST,M3.5.0,M10.5.0/3" }
+  "time": { "unix": 1764000012, "unix_ms": 1764000012345, "tz": "CET-1CEST,M3.5.0,M10.5.0/3" },
+  "weather": { "temp_c": 8.4 }
 }
 ```
 
@@ -93,8 +94,16 @@ it in every answer, limits 10 .. 3600) and also right after it starts.
 - `commands`: things to do now, in order. Delivery is *at most once*: the server
   removes a command from its queue when it sends it.
 - `poll_s`: next poll interval (optional).
-- `time`: optional, the server's clock (phase 2: the clock can use it instead
-  of NTP). `tz` is a POSIX TZ string.
+- `time`: the server's clock, in every answer: `unix` (seconds) and `unix_ms`
+  (milliseconds since 1970 UTC). A clock in server mode uses it instead of NTP.
+  `tz` here is informational; the time zone the clock applies is the setting
+  `tz` (POSIX TZ string), delivered through `config`.
+- `weather`: the outdoor temperature for the clock's place (settings `lat` /
+  `lon`), `temp_c` in °C as a JSON number with one decimal. A clock in server
+  mode does no weather request of its own and shows this value (up to
+  3 × `weather_poll` minutes). Left out when there is no value: no coordinates
+  yet, no weather source, or the last good value is older than
+  3 × `weather_poll`.
 - Unknown fields must be ignored on both sides. Status codes: `200` answer,
   `401` wrong token, `404` unknown device, `429` slow down (the clock backs off
   and honours `Retry-After`), `5xx` the clock retries with a growing delay up
@@ -212,8 +221,22 @@ the server does this:
   the clock's revision number.
 - **Lost answers and double polls** are harmless: the same request gets the same
   `config` again. Commands are the exception, at most once by design.
-- **`time`** is always sent: `unix` now, `tz` the desired time zone (else the
-  reported one).
+- **`time`** is always sent: `unix` and `unix_ms` now, `tz` the desired time
+  zone (else the reported one).
+- **`weather`** (kinds with `"server_weather": true`, the NTP Clock): the server
+  fetches the temperature for the desired `lat` / `lon` (else the reported ones;
+  `0, 0` = none) from the owner's Pocket Weather when it is connected (Core link
+  or direct URL + token), else from Open-Meteo (no key; `OPEN_METEO_URL=off`
+  switches it off). It fetches when the clock checks in and the value is
+  `weather_poll` minutes old (or for another spot), at once when
+  `weather_refresh` is queued or the place changes, and retries a failure after
+  2 minutes. It keeps serving the last good value meanwhile. A check-in with no
+  value at all waits up to 4 seconds for the first fetch. The value is also
+  stored as the `temp_c` reading when the clock sends none. The device page
+  shows the value, its age, the source and the last error. A place name typed
+  without coordinates is looked up (Pocket Weather search, else Open-Meteo
+  geocoding) and saved with its `lat` / `lon` in the same revision; when the
+  town is not found the page says so.
 - **Online** = seen within three `poll_s` intervals plus 15 seconds.
 - **Rate limits**: per device a bucket of 6 calls refilled one every 5 seconds;
   per client address, 20 failed tokens or unknown devices in 10 minutes. Both

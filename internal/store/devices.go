@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -707,3 +708,37 @@ func (s *Store) ImportDesired(ctx context.Context, uid, deviceID int64, values m
 
 // String describes a device for logs.
 func (d *Device) String() string { return fmt.Sprintf("%s %q (%s)", d.Kind, d.Name, d.HWID) }
+
+// DeviceWeather is the outdoor temperature the server fetched for a device.
+type DeviceWeather struct {
+	TempC     *float64 `json:"temp_c"`
+	FetchedAt string   `json:"fetched_at"`
+	Source    string   `json:"source"`
+	Place     string   `json:"place"`
+	Lat       *float64 `json:"lat"`
+	Lon       *float64 `json:"lon"`
+	Error     string   `json:"error"`
+	ErrorAt   string   `json:"error_at"`
+	TriedAt   string   `json:"tried_at"`
+}
+
+// Weather returns a device's stored weather (zero when there is none yet).
+func (s *Store) Weather(ctx context.Context, deviceID int64) (DeviceWeather, error) {
+	var w DeviceWeather
+	err := s.DB.QueryRowContext(ctx, `SELECT temp_c, fetched_at, source, place, lat, lon, error, error_at, tried_at FROM device_weather WHERE device_id = ?`, deviceID).
+		Scan(&w.TempC, &w.FetchedAt, &w.Source, &w.Place, &w.Lat, &w.Lon, &w.Error, &w.ErrorAt, &w.TriedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DeviceWeather{}, nil
+	}
+	return w, err
+}
+
+// PutWeather stores a device's weather.
+func (s *Store) PutWeather(ctx context.Context, deviceID int64, w DeviceWeather) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO device_weather (device_id, temp_c, fetched_at, source, place, lat, lon, error, error_at, tried_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(device_id) DO UPDATE SET temp_c = excluded.temp_c, fetched_at = excluded.fetched_at, source = excluded.source, place = excluded.place,
+		lat = excluded.lat, lon = excluded.lon, error = excluded.error, error_at = excluded.error_at, tried_at = excluded.tried_at`,
+		deviceID, w.TempC, w.FetchedAt, w.Source, w.Place, w.Lat, w.Lon, w.Error, w.ErrorAt, w.TriedAt)
+	return err
+}

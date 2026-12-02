@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -152,4 +153,22 @@ func (c *Client) SearchPlaces(ctx context.Context, q string) ([]Place, error) {
 		out = []Place{}
 	}
 	return out, nil
+}
+
+// CurrentTemp is the temperature now (°C) at a spot, from Pocket Weather's
+// forecast (?lat=&lon=; Pocket Weather caches it and keeps °C in its API).
+func (c *Client) CurrentTemp(ctx context.Context, lat, lon float64) (float64, error) {
+	var out struct {
+		Now struct {
+			Temp *float64 `json:"temp"`
+		} `json:"now"`
+	}
+	q := url.Values{"lat": {strconv.FormatFloat(lat, 'f', 4, 64)}, "lon": {strconv.FormatFloat(lon, 'f', 4, 64)}, "hours": {"1"}}
+	if err := c.do(ctx, "GET", "/api/v1/forecast", q, nil, &out); err != nil {
+		return 0, err
+	}
+	if out.Now.Temp == nil {
+		return 0, errors.New("Pocket Weather has no temperature for this spot")
+	}
+	return *out.Now.Temp, nil
 }

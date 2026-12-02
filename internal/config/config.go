@@ -50,6 +50,10 @@ type Config struct {
 	NotifyFormat string // apprise | ntfy | json
 	WeatherURL   string // Pocket Weather, to pick a clock's place
 	WeatherToken string
+	// Open-Meteo (no key): a clock's outdoor temperature when Pocket Weather
+	// is not connected, and town search. "off" switches a part off.
+	OpenMeteoURL          string
+	OpenMeteoGeocodingURL string
 
 	// Outbound lookups identify as this.
 	UserAgent string
@@ -141,6 +145,9 @@ func Load() (*Config, error) {
 		NotifyFormat: strings.ToLower(env("NOTIFY_FORMAT", "")),
 		WeatherURL:   strings.TrimRight(env("WEATHER_URL", ""), "/"),
 		WeatherToken: env("WEATHER_TOKEN", ""),
+
+		OpenMeteoURL:          env("OPEN_METEO_URL", "https://api.open-meteo.com"),
+		OpenMeteoGeocodingURL: env("OPEN_METEO_GEOCODING_URL", "https://geocoding-api.open-meteo.com"),
 
 		UserAgent: env("USER_AGENT", "PocketDevices/1.0 (+https://github.com/abjelosevic88/pocket-homelab-devices)"),
 

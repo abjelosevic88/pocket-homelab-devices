@@ -29,15 +29,11 @@ func (s *Server) handleWeatherSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"connected": true, "places": []any{}})
 		return
 	}
-	conn, err := s.clients(ctx, actorID(ctx)).conn(ctx, appWeather, scopeWeatherRead)
+	// the person's Pocket Weather, else Open-Meteo (no key)
+	ps, via, err := s.searchPlaces(ctx, actorID(ctx), q, 8)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"connected": false, "error": err.Error(), "places": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"connected": via != "", "via": via, "error": err.Error(), "places": []any{}})
 		return
 	}
-	ps, err := conn.client.SearchPlaces(ctx, q)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"connected": true, "error": err.Error(), "places": []any{}})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"connected": true, "places": ps})
+	writeJSON(w, http.StatusOK, map[string]any{"connected": true, "via": via, "places": ps})
 }

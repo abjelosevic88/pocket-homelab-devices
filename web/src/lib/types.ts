@@ -63,8 +63,15 @@ export interface Device {
   readings: Record<string, ReadingValue>; alerts: ActiveAlert[]; icon: string; category: string; power: string
 }
 export interface SettingRowT { key: string; desired: string | null; reported: string | null; secret_set?: boolean; pending: boolean; error?: string; changed_at?: string }
+export interface WeatherStatus {
+  state: 'ok' | 'no_place' | 'waiting' | 'old' | 'error' | 'demo'
+  place: string; has_coords: boolean; lat?: number; lon?: number; poll_min: number
+  temp_c: number | null; fetched_at: string; age_s?: number; source: string
+  error: string; error_at: string; tried_at: string; busy: boolean; sent: boolean
+}
 export interface DeviceDetail {
   device: Device; settings: SettingRowT[]; server_url: string
+  weather?: WeatherStatus; notice?: { level: 'ok' | 'warn'; text: string }
   token?: string; setup?: string[]; setup_help?: string; ap_help?: string; ap_page?: string
 }
 export interface Command { id: number; device_id: number; name: string; args: Record<string, unknown>; state: 'queued' | 'sent' | 'done' | 'failed' | 'cancelled'; result: string; actor: string; created_at: string; sent_at: string; done_at: string }

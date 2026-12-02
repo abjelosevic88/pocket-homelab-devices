@@ -105,6 +105,11 @@ func (s *Server) view(ctx context.Context, d *store.Device, now time.Time) devic
 		var status map[string]any
 		_ = json.Unmarshal(d.Status, &status)
 		v.Readings = k.Values(status, d.Reported)
+		if _, has := v.Readings["temp_c"]; !has {
+			if t, ok := s.wxServed(ctx, d, k); ok {
+				v.Readings["temp_c"] = t
+			}
+		}
 		for _, a := range k.Alerts {
 			since, on := d.Alerts[a.ID]
 			if !on {
@@ -226,6 +231,9 @@ func (s *Server) deviceDetail(ctx context.Context, d *store.Device) map[string]a
 	out := map[string]any{"device": s.view(ctx, d, time.Now()), "server_url": s.deviceURL(ctx)}
 	if k != nil {
 		out["settings"] = s.settingsView(ctx, d, k)
+		if w := s.weatherStatus(ctx, d, k); w != nil {
+			out["weather"] = w
+		}
 	}
 	return out
 }
@@ -462,6 +470,10 @@ func (s *Server) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "some values are not right", "errors": errs})
 		return
 	}
+	// a town typed without coordinates: look them up, or say why the
+	// temperature will stay empty
+	notice := s.geocodePlace(ctx, d, k, values, in.Values)
+	before := s.wxSpotOf(ctx, d, d.Reported)
 	actor := actorName(ctx)
 	if len(values) > 0 {
 		plain, reset := map[string]string{}, map[string]string{}
@@ -486,8 +498,15 @@ func (s *Server) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	d, _ = s.store.GetDevice(ctx, uid, d.ID)
+	if after := s.wxSpotOf(ctx, d, d.Reported); after.ok && (after.lat != before.lat || after.lon != before.lon) {
+		s.wxKick(ctx, d) // a new spot: fetch its temperature now
+	}
 	s.demoNudge(d.ID)
-	writeJSON(w, http.StatusOK, s.deviceDetail(ctx, d))
+	out := s.deviceDetail(ctx, d)
+	if notice != nil {
+		out["notice"] = notice
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // settingString accepts a JSON string, number or bool as a console value.
@@ -585,6 +604,9 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err, "command")
 		return
+	}
+	if c.Name == "weather_refresh" && k.ServerWeather {
+		s.wxKick(ctx, d) // the server fetches it; the device gets it with the command
 	}
 	s.demoNudge(d.ID)
 	writeJSON(w, http.StatusCreated, cmd)

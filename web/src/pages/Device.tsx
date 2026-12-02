@@ -5,7 +5,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, V1 } from '../lib/api'
 import { useApp } from '../lib/app-context'
 import { ACTION_LABEL, COMMAND_STATE, fmtReading, fmtUptime, kindIcon, kindOf, seenLabel, settingDef, showValue, signal, stateLabel, useKinds, when } from '../lib/devices'
-import type { Command, CommandDef, DeviceDetail, DeviceEvent, Kind, LogEntry, Place, Readings, SettingDef } from '../lib/types'
+import type { Command, CommandDef, DeviceDetail, DeviceEvent, Kind, LogEntry, Place, Readings, SettingDef, WeatherStatus } from '../lib/types'
 import { ago, fmtTime } from '../lib/format'
 import { Icon } from '../components/icons'
 import { Confirm, CoreHint, Empty, Field, Loading, Modal, SettingRow, Spinner, Switch, Tabs, useAsync, useToast } from '../components/ui'
@@ -114,6 +114,7 @@ function Overview({ d, kind, reload, go }: { d: DeviceDetail; kind?: Kind; reloa
         )
       })}
       {dev.pending > 0 && <div className="callout warn"><Icon name="hourglass" size={15} /><div>{dev.pending === 1 ? 'One change waits' : `${dev.pending} changes wait`} for the device’s next check-in{dev.state === 'offline' ? ', when it is back online' : sleepy ? ' (it runs on a battery and sleeps in between)' : ''}. <button type="button" className="linkish" onClick={() => go('settings')}>See them</button></div></div>}
+      {d.weather && d.weather.state !== 'ok' && d.weather.state !== 'demo' && <WeatherCallout w={d.weather} go={() => go('settings')} />}
       {Object.keys(dev.config_errors || {}).length > 0 && <div className="callout danger"><Icon name="alert" size={15} /><div>The device refused {Object.entries(dev.config_errors).map(([k, v]) => `${settingDef(kind, k)?.label || k} (${v})`).join(', ')} and kept its old value.</div></div>}
       <div className="tiles">
         {tiles.map(t => (
@@ -261,7 +262,8 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
     try {
       const r = await api.put<DeviceDetail>(`${V1}/devices/${d.device.id}/settings`, { values, reset })
       onSaved(r); setDraft({}); setErrors({})
-      toast('Saved: the device takes it at its next check-in')
+      if (r.notice) toast(r.notice.text, r.notice.level === 'warn' ? 'err' : 'ok')
+      else toast('Saved: the device takes it at its next check-in')
       return true
     } catch (e) {
       const errs = (e as { data?: { errors?: Record<string, string> } }).data?.errors
@@ -294,9 +296,10 @@ function SettingsTab({ d, kind, onSaved }: { d: DeviceDetail; kind: Kind; onSave
           <section key={g.id} className="card set-group">
             <div className="card-head">
               <h3>{g.label}</h3>
-              {g.id === 'weather' && <button type="button" className="btn sm" disabled={!weatherOn} title={weatherOn ? 'Pick one of your places in Pocket Weather' : 'Needs Pocket Weather (Settings → Connected apps)'} onClick={() => setPicker(true)}><Icon name="pin" size={14} />Pick a place</button>}
+              {g.id === 'weather' && <button type="button" className="btn sm" title={weatherOn ? 'Pick one of your places in Pocket Weather, or search a town' : 'Search a town (Open-Meteo)'} onClick={() => setPicker(true)}><Icon name="pin" size={14} />Pick a place</button>}
             </div>
-            {g.id === 'weather' && !weatherOn && <p className="muted small group-note">Pick a place from Pocket Weather and the name, coordinates and time zone are filled in. <CoreHint /></p>}
+            {g.id === 'weather' && d.weather && <WeatherPanel w={d.weather} id={d.device.id} />}
+            {g.id === 'weather' && <p className="muted small group-note">Pick a place and the name, coordinates and time zone are filled in together. A town typed into Place name gets its coordinates when you save.{!weatherOn && <> Your own places come from Pocket Weather. <CoreHint /></>}</p>}
             {g.id === 'wifi' && <p className="muted small group-note">{kind.warnings.wifi}</p>}
             {g.id === 'server' && <p className="muted small group-note">These are typed in at the device itself; the server never changes them.</p>}
             {defs.map(def => <SettingLine key={def.key} def={def} row={rows[def.key]} value={value(def)} draft={def.key in draft} error={errors[def.key]} busy={busy}
@@ -351,6 +354,50 @@ function SettingLine({ def, row, value, draft, error, busy, onChange, onReset, o
   )
 }
 
+// ---- the outdoor temperature the server sends (kinds with server_weather) ----
+
+const WX_STATE: Record<WeatherStatus['state'], string> = {
+  ok: 'Sent with every check-in', no_place: 'No place yet', waiting: 'Fetched at the next check-in',
+  old: 'Out of date: fetched again at the next check-in', error: 'The last fetch failed', demo: 'Demo device: it makes up its own',
+}
+
+function wxSpot(w: WeatherStatus) {
+  if (!w.has_coords) return w.place || 'no coordinates'
+  return `${w.place ? w.place + ' · ' : ''}${w.lat!.toFixed(4)}, ${w.lon!.toFixed(4)}`
+}
+
+function WeatherCallout({ w, go }: { w: WeatherStatus; go: () => void }) {
+  const text = w.state === 'no_place'
+    ? <>The clock gets no outdoor temperature: it has no place with coordinates yet.</>
+    : w.state === 'error'
+      ? <>{w.sent ? 'The clock still shows the last temperature, but the last fetch failed' : 'The clock gets no outdoor temperature: the last fetch failed'}: {w.error}</>
+      : <>Outdoor temperature: {WX_STATE[w.state].toLowerCase()}.</>
+  return <div className={`callout ${w.state === 'error' || w.state === 'no_place' ? 'warn' : 'info'}`}><Icon name="thermometer" size={15} /><div>{text} <button type="button" className="linkish" onClick={go}>{w.state === 'no_place' ? 'Set a place' : 'Weather settings'}</button></div></div>
+}
+
+function WeatherPanel({ w, id }: { w: WeatherStatus; id: number }) {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const refresh = async () => {
+    setBusy(true)
+    try { await api.post(`${V1}/devices/${id}/commands`, { name: 'weather_refresh' }); toast('Fetching the temperature; the clock gets it at its next check-in'); announceChange() } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false) }
+  }
+  const bad = w.state === 'error' || w.state === 'no_place'
+  return (
+    <div className={`wx-status ${bad ? 'is-bad' : ''}`}>
+      <div className="wx-main">
+        <span className="wx-temp tnum">{w.temp_c !== null ? `${w.temp_c.toFixed(1)} °C` : '—'}</span>
+        <span className="grow">
+          <b>{WX_STATE[w.state]}</b>
+          <span className="muted small"> {[wxSpot(w), w.source && `from ${w.source}`, w.fetched_at && `fetched ${ago(w.fetched_at)}`, `every ${w.poll_min} min`].filter(Boolean).join(' · ')}</span>
+        </span>
+        {w.state !== 'demo' && <button type="button" className="btn sm" disabled={busy || !w.has_coords} onClick={refresh}>{busy || w.busy ? <Spinner /> : <Icon name="refresh" size={14} />}Fetch now</button>}
+      </div>
+      {w.error && <div className="bad small">Last error{w.error_at ? ` (${ago(w.error_at)})` : ''}: {w.error}</div>}
+    </div>
+  )
+}
+
 function PlacePicker({ onClose, onPick }: { onClose: () => void; onPick: (p: Place) => void }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Place[] | null>(null)
@@ -365,9 +412,9 @@ function PlacePicker({ onClose, onPick }: { onClose: () => void; onPick: (p: Pla
     <Modal title="Pick a place" onClose={onClose} size="sm">
       <div className="stack">
         <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search a town…" aria-label="Search a town" />
-        {!data ? <Loading /> : data.error && !hits ? <p className="bad small">{data.error}</p> : (
+        {!data ? <Loading /> : (
           <div className="place-list">
-            {list.length === 0 && <p className="muted small">{hits ? 'Nothing found.' : 'No places in Pocket Weather yet. Search for one.'}</p>}
+            {list.length === 0 && <p className="muted small">{hits ? 'Nothing found.' : data.error ? 'Pocket Weather is not connected, so there are no saved places here. Search for a town.' : 'No places in Pocket Weather yet. Search for one.'}</p>}
             {list.map((p, i) => (
               <button key={`${p.name}${p.lat}${i}`} type="button" className="place-row" onClick={() => onPick(p)}>
                 <Icon name={p.is_home ? 'home' : 'pin'} size={15} />
