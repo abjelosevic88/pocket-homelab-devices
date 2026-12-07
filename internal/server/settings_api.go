@@ -42,7 +42,6 @@ func (s *Server) publicSettings(ctx context.Context, u *store.User, st store.Set
 		"notify_offline": st.NotifyOffline, "notify_refused": st.NotifyRefused, "notify_alerts": st.NotifyAlerts,
 		"notify_url": st.NotifyURL, "notify_format": st.NotifyFormat, "notify_configured": st.NotifyURL != "",
 		"weather_url": st.WeatherURL, "weather_token": mask(st.WeatherToken), "weather_public_url": st.WeatherPublicURL,
-		"remote_url": st.RemoteURL, "remote_token": mask(st.RemoteToken), "remote_public_url": st.RemotePublicURL,
 		"setup_complete": st.SetupComplete, "base_url": s.cfg.BaseURL,
 	}
 	for _, a := range pocketApps {
@@ -139,12 +138,6 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	urlIn("weather_public_url", &cur.WeatherPublicURL, in.WeatherPublicURL)
 	if keys["weather_mode"] && (in.WeatherMode == modeCore || in.WeatherMode == modeDirect || in.WeatherMode == modeOff) {
 		cur.WeatherMode = in.WeatherMode
-	}
-	urlIn("remote_url", &cur.RemoteURL, in.RemoteURL)
-	secret("remote_token", &cur.RemoteToken, in.RemoteToken)
-	urlIn("remote_public_url", &cur.RemotePublicURL, in.RemotePublicURL)
-	if keys["remote_mode"] && (in.RemoteMode == modeCore || in.RemoteMode == modeDirect || in.RemoteMode == modeOff) {
-		cur.RemoteMode = in.RemoteMode
 	}
 	if err := s.store.SaveUserSettings(r.Context(), me.ID, cur); err != nil {
 		s.fail(w, err, "save settings")

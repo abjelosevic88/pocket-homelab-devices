@@ -128,13 +128,6 @@ type Settings struct {
 	WeatherURL       string `json:"weather_url"`
 	WeatherToken     string `json:"weather_token"`
 	WeatherPublicURL string `json:"weather_public_url"`
-
-	// Pocket Remote: a Smart button press wakes a computer or runs a
-	// command saved there.
-	RemoteMode      string `json:"remote_mode"`
-	RemoteURL       string `json:"remote_url"`
-	RemoteToken     string `json:"remote_token"`
-	RemotePublicURL string `json:"remote_public_url"`
 }
 
 // PollS is the check-in interval in seconds: the setting remote_poll_s set

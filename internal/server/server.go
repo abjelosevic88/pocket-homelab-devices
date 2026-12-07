@@ -53,6 +53,7 @@ type Server struct {
 	wx *wxFeed           // the outdoor temperature fetches in flight
 
 	wifiKeyOnce sync.Once // the key that keeps a waiting WiFi password encrypted
+	pressRuns   pressRuns // command actions running now (press_command.go)
 	wifiKey     cipher.AEAD
 	wifiKeyErr  error
 }

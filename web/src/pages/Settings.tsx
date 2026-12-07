@@ -9,13 +9,15 @@ import { Avatar, Confirm, CoreHint, Field, Loading, Modal, Segmented, SettingRow
 import { Icon } from '../components/icons'
 import { Select } from '../components/Select'
 import { ShortcutsSheet } from '../components/ShortcutsSheet'
+import { Servers } from '../components/Servers'
 
-type TabId = 'general' | 'notifications' | 'apps' | 'profile' | 'people' | 'tokens' | 'data' | 'about'
+type TabId = 'general' | 'notifications' | 'apps' | 'servers' | 'profile' | 'people' | 'tokens' | 'data' | 'about'
 
 const TABS: { id: TabId; label: string; icon: string; sub: string }[] = [
   { id: 'general', label: 'General', icon: 'sliders', sub: 'The address your devices use to reach this server, the name of the app and how dates look.' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', sub: 'Hear about it when a device raises an alert, stops checking in or refuses a setting.' },
-  { id: 'apps', label: 'Connected apps', icon: 'layers', sub: 'Pocket Weather for a clock’s place; Pocket Remote for what a Smart button press does.' },
+  { id: 'apps', label: 'Connected apps', icon: 'layers', sub: 'Pocket Weather, to pick a clock’s place and time zone from your places.' },
+  { id: 'servers', label: 'Servers', icon: 'server', sub: 'Your SSH sign-ins, for a Smart button press that runs a command.' },
   { id: 'profile', label: 'Profile', icon: 'user', sub: 'Your name, email and password.' },
   { id: 'people', label: 'People', icon: 'users', sub: 'Everyone who has an account on this box.' },
   { id: 'tokens', label: 'API & shortcuts', icon: 'key', sub: 'Personal tokens for Homepage widgets, Siri Shortcuts and scripts.' },
@@ -62,6 +64,7 @@ export default function Settings() {
             {tab === 'general' && <General />}
             {tab === 'notifications' && <Notifications />}
             {tab === 'apps' && <Integrations />}
+            {tab === 'servers' && <Servers />}
             {tab === 'profile' && <Profile />}
             {tab === 'people' && <Users />}
             {tab === 'tokens' && <Tokens />}
@@ -172,16 +175,6 @@ function Integrations() {
           direct={<div className="two-col tight">
             <Field label="URL" help="Inside Docker use http://host.docker.internal:PORT or the service name."><input value={f.weather_url} onChange={e => setF({ ...f, weather_url: e.target.value })} placeholder="http://host.docker.internal:8239" /></Field>
             <Field label="API token" help="Pocket Weather → Settings → API & shortcuts"><input value={f.weather_token} onChange={e => setF({ ...f, weather_token: e.target.value })} autoComplete="off" /></Field>
-          </div>} />
-      </Section>
-      <Section title="Pocket Remote — what a Smart button press does" icon="zap" actions={connBadge(eff(f.remote_mode), f.remote_via)}
-        sub="A Smart button press can wake one of your computers (Wake-on-LAN, sent from the server's network) or run a command you saved on one in Pocket Remote → Commands. Devices never sees a sign-in, a command's text or its output.">
-        <Connection app="Pocket Remote" mode={f.remote_mode} via={f.remote_via} detail={f.remote_detail} core={coreOn} hasToken={!!f.remote_token}
-          onMode={m => save({ remote_mode: m })} onDisconnect={() => save({ remote_url: '', remote_token: '' })}
-          test={<><button type="button" className="btn sm" onClick={() => run('remote', f.remote_url, f.remote_token)}>Test connection</button>{status('remote')}</>}
-          direct={<div className="two-col tight">
-            <Field label="URL" help="Inside Docker use http://host.docker.internal:PORT or the service name."><input value={f.remote_url} onChange={e => setF({ ...f, remote_url: e.target.value })} placeholder="http://host.docker.internal:8259" /></Field>
-            <Field label="API token" help="Pocket Remote → Settings → API tokens"><input value={f.remote_token} onChange={e => setF({ ...f, remote_token: e.target.value })} autoComplete="off" /></Field>
           </div>} />
       </Section>
       <Section title="Other Pocket apps" icon="layers" sub="Devices offers your devices to the rest of the box through Pocket Core, when you allow it there: a dashboard can show which clocks are online, Pocket AI can tell you the alarm time or stop a ringing alarm. WiFi passwords and device tokens never leave this app.">

@@ -94,8 +94,14 @@ func (s *Server) Router() http.Handler {
 			// Pocket Weather: a clock's place
 			r.Get("/weather/places", s.handleWeatherPlaces)
 			r.Get("/weather/search", s.handleWeatherSearch)
-			r.Get("/remote/machines", s.handleRemoteMachines)
-			r.Get("/remote/commands", s.handleRemoteCommands)
+
+			// SSH servers a Smart button runs commands on (servers_api.go)
+			r.Get("/servers", s.handleListServers)
+			r.Post("/servers", s.handleCreateServer)
+			r.Put("/servers/{id}", s.handleUpdateServer)
+			r.Delete("/servers/{id}", s.handleDeleteServer)
+			r.Post("/servers/{id}/test", s.handleTestServer)
+			r.Post("/servers/{id}/trust-again", s.handleTrustServerAgain)
 
 			r.Post("/integrations/test", s.handleIntegrationTest)
 			r.Post("/notify/test", s.handleNotifyTest)

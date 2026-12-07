@@ -14,6 +14,7 @@ import (
 
 	"github.com/abjelosevic88/pocket-homelab-devices/internal/kinds"
 	"github.com/abjelosevic88/pocket-homelab-devices/internal/store"
+	"github.com/abjelosevic88/pocket-homelab-devices/internal/wol"
 )
 
 // ---- press devices (the Generic Button) ----
@@ -36,14 +37,21 @@ type pressAction struct {
 	URL       string `json:"url,omitempty"`
 	Header    string `json:"header,omitempty"` // one "Name: value"
 	Body      string `json:"body,omitempty"`
-	TimeoutMS int    `json:"timeout_ms,omitempty"` // webhook, wake, command: how long the button waits
+	TimeoutMS int    `json:"timeout_ms,omitempty"` // webhook, command: how long the button waits
 
-	// wake: a computer in Pocket Remote (Wake-on-LAN); command: a command
-	// saved on one of them. The names are kept for the log and the editor.
-	MachineID   int64  `json:"machine_id,omitempty"`
-	MachineName string `json:"machine_name,omitempty"`
-	CommandID   int64  `json:"command_id,omitempty"`
-	CommandName string `json:"command_name,omitempty"`
+	// wake: a Wake-on-LAN signal for this network card address, sent to the
+	// broadcast address ("" = 255.255.255.255; "ip:port" for one port).
+	MAC       string `json:"mac,omitempty"`
+	Broadcast string `json:"broadcast,omitempty"`
+
+	// command: a shell command run over SSH on one of the person's servers
+	// (Settings → Servers), stopped after LimitS seconds. Still running when
+	// the button stops waiting = started (ok); it goes on to the end and its
+	// outcome goes into the device's log.
+	ServerID   int64  `json:"server_id,omitempty"`
+	ServerName string `json:"server_name,omitempty"`
+	Command    string `json:"command,omitempty"`
+	LimitS     int    `json:"limit_s,omitempty"`
 
 	// the LED: "" = the device's default (green when ok, red when not)
 	OKLED       string `json:"ok_led,omitempty"`
@@ -95,10 +103,10 @@ func (a *pressAction) normalize() error {
 		return errors.New("the message is at most 64 characters (the button keeps 32)")
 	}
 	if a.Type != "wake" {
-		a.MachineID, a.MachineName = 0, ""
+		a.MAC, a.Broadcast = "", ""
 	}
 	if a.Type != "command" {
-		a.CommandID, a.CommandName = 0, ""
+		a.ServerID, a.ServerName, a.Command, a.LimitS = 0, "", "", 0
 	}
 	if a.Type != "webhook" {
 		a.Method, a.URL, a.Header, a.Body = "", "", "", ""
@@ -107,15 +115,31 @@ func (a *pressAction) normalize() error {
 	case "none":
 		a.TimeoutMS = 0
 		return nil
-	case "wake", "command":
-		if a.Type == "wake" && a.MachineID <= 0 {
-			return errors.New("pick the computer to wake")
+	case "wake":
+		a.TimeoutMS = 0
+		hw, err := wol.ParseMAC(a.MAC)
+		if err != nil {
+			return err
 		}
-		if a.Type == "command" && a.CommandID <= 0 {
-			return errors.New("pick the command to run")
+		a.MAC, a.Broadcast = hw.String(), strings.TrimSpace(a.Broadcast)
+		return wol.CheckAddr(a.Broadcast)
+	case "command":
+		a.Command = strings.TrimSpace(strings.ReplaceAll(a.Command, "\r\n", "\n"))
+		switch {
+		case a.ServerID <= 0:
+			return errors.New("pick the server to run the command on (Settings → Servers)")
+		case a.Command == "":
+			return errors.New("write the command to run")
+		case len(a.Command) > 2000:
+			return errors.New("the command is at most 2000 characters (put a longer one in a script on the server)")
 		}
-		a.MachineName, a.CommandName = trimRunes(a.MachineName, 120), trimRunes(a.CommandName, 120)
-		return a.checkTimeout("Pocket Remote")
+		if a.LimitS == 0 {
+			a.LimitS = 60
+		}
+		if a.LimitS < 1 || a.LimitS > 3600 {
+			return errors.New("let the command run 1 to 3600 seconds")
+		}
+		return a.checkTimeout("the command")
 	}
 	a.Method = strings.ToUpper(strings.TrimSpace(a.Method))
 	if a.Method == "" {
@@ -152,12 +176,17 @@ func (a *pressAction) checkTimeout(what string) error {
 	return nil
 }
 
-func trimRunes(v string, n int) string {
-	v = strings.TrimSpace(v)
-	if r := []rune(v); len(r) > n {
-		return string(r[:n])
+// ownServer checks that a command action's server is the person's and keeps its name.
+func (s *Server) ownServer(ctx context.Context, uid int64, a *pressAction) error {
+	if a == nil || a.Type != "command" {
+		return nil
 	}
-	return v
+	v, err := s.store.GetServer(ctx, uid, a.ServerID)
+	if err != nil {
+		return errors.New("pick one of your servers (Settings → Servers)")
+	}
+	a.ServerName = v.Name
+	return nil
 }
 
 // templateKeys turns every placeholder into a harmless sample (to check a URL).
@@ -313,9 +342,12 @@ func (s *Server) runPressAction(ctx context.Context, d *store.Device, a pressAct
 	case "webhook":
 		return s.runWebhook(ctx, d, a, in, now)
 	case "wake":
-		return s.runWake(ctx, d, a)
+		if err := wol.Send(a.MAC, a.Broadcast); err != nil {
+			return false, "wake failed: " + err.Error()
+		}
+		return true, "Wake signal sent"
 	case "command":
-		return s.runRemoteCommand(ctx, d, a)
+		return s.runPressCommand(ctx, d, a)
 	default:
 		return true, ""
 	}
@@ -499,8 +531,14 @@ func (s *Server) handlePutPressAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	b, _ := json.Marshal(in)
 	ctx := r.Context()
+	for _, a := range []*pressAction{&in.Short, in.Long} {
+		if err := s.ownServer(ctx, d.UserID, a); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	b, _ := json.Marshal(in)
 	if err := s.store.SetPressAction(ctx, d.UserID, d.ID, b); err != nil {
 		s.fail(w, err, "press action")
 		return
@@ -515,9 +553,9 @@ func describePress(c pressConfig) string {
 		case "webhook":
 			return a.Method + " " + a.URL
 		case "wake":
-			return "wake " + firstNonEmpty(a.MachineName, fmt.Sprintf("computer %d", a.MachineID))
+			return "wake " + a.MAC
 		case "command":
-			return "run " + firstNonEmpty(a.CommandName, fmt.Sprintf("command %d", a.CommandID))
+			return "run on " + a.ServerName + ": " + trimRunes(a.Command, 60)
 		}
 		return "only logged"
 	}
@@ -548,6 +586,10 @@ func (s *Server) handleTestPressAction(w http.ResponseWriter, r *http.Request) {
 		act = *in.Action
 	}
 	if err := act.normalize(); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.ownServer(ctx, d.UserID, &act); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

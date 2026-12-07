@@ -13,8 +13,6 @@ export interface Settings {
   notify_url: string; notify_format: string; notify_configured: boolean
   weather_mode: ConnMode; weather_via: ConnVia; weather_detail: string; weather_open_url: string; weather_configured: boolean
   weather_url: string; weather_token: string; weather_public_url: string
-  remote_mode: ConnMode; remote_via: ConnVia; remote_detail: string; remote_open_url: string; remote_configured: boolean
-  remote_url: string; remote_token: string; remote_public_url: string
   setup_complete: boolean; base_url: string
 }
 
@@ -91,8 +89,10 @@ export interface PressStats { presses: number; long: number; lost: number; faile
 export interface BatteryPoint { at: string; mv: number | null; pct: number | null }
 export interface PressAction {
   type: 'none' | 'webhook' | 'wake' | 'command'; method?: string; url?: string; header?: string; body?: string; timeout_ms?: number
-  /** wake: a computer in Pocket Remote; command: a command saved there. */
-  machine_id?: number; machine_name?: string; command_id?: number; command_name?: string
+  /** wake: Wake-on-LAN for this network card address, to this broadcast address. */
+  mac?: string; broadcast?: string
+  /** command: run over SSH on one of your servers (Settings → Servers), at most limit_s seconds. */
+  server_id?: number; server_name?: string; command?: string; limit_s?: number
   ok_led?: string; ok_pattern?: string; fail_led?: string; fail_pattern?: string; ms?: number; msg?: string
 }
 export interface PressConfig { short: PressAction; long: PressAction | null }
@@ -110,3 +110,9 @@ export interface LogEntry { id: number; device_id: number; at: string; actor: st
 export type Readings = Record<string, { at: string; v: number }[]>
 export interface DeviceEvent { id: number; device_id: number; type: string; data: Record<string, string>; at: string }
 export interface Place { id?: number; name: string; region: string; country: string; country_code: string; lat: number; lon: number; timezone: string; is_home?: boolean }
+
+/** An SSH server a Smart button press runs commands on (Settings → Servers). Secrets never come back. */
+export interface SSHServer {
+  id: number; name: string; host: string; port: number; username: string
+  has_password: boolean; has_key: boolean; public_key: string; host_key: string; created_at: string; updated_at: string
+}

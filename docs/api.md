@@ -48,7 +48,7 @@ A one-time change, not a setting (`ssid` / `pass` are read-only on `PUT /devices
 | `GET /devices/{id}/presses?before&limit` | `{presses:[{at, seq, long, held_ms, lost, restarted, battery_mv, battery_pct, charging, rssi, fw, action, ok, msg, took_ms, result}], last_30_days:{presses, long, lost, failed}}`, newest first |
 | `GET /devices/{id}/battery?days=90` | The battery of every press: `[{at, mv, pct}]`, oldest first |
 | `GET /devices/{id}/press-action` | `{short:{type, …}, long:{…} or null}` (`null` = long presses do the same) |
-| `PUT /devices/{id}/press-action` | Same shape. `type` `none`, `webhook` (`method`, `url`, `header` "Name: value", `body`, `timeout_ms` 200..2000), `wake` (`machine_id`, `machine_name`: a computer in Pocket Remote, `timeout_ms`) or `command` (`command_id`, `command_name`: a command saved in Pocket Remote; still running after `timeout_ms` = started, ok); per action `ok_led` / `fail_led` (green, red, orange, off), `ok_pattern` / `fail_pattern` (solid, blink), `ms` (0 = the button's `result_ms`), `msg`. Fill-ins: `{device}` `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}` `{time}`. |
+| `PUT /devices/{id}/press-action` | Same shape. `type` `none`, `webhook` (`method`, `url`, `header` "Name: value", `body`, `timeout_ms` 200..2000), `wake` (`mac`, `broadcast`: IPv4, optionally `:port`, "" = 255.255.255.255) or `command` (`server_id` one of yours, `command` ≤ 2000, `limit_s` 1..3600 default 60, `timeout_ms` the button's wait: still running then = started, ok; how it ended goes into the device log as `press_command`); per action `ok_led` / `fail_led` (green, red, orange, off), `ok_pattern` / `fail_pattern` (solid, blink), `ms` (0 = the button's `result_ms`), `msg`. Fill-ins: `{device}` `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}` `{time}`. |
 | `POST /devices/{id}/press-action/test` | `{"long":false,"action":{…}}` runs an action once with the last press (or the saved one without `action`); logs nothing → `{ok, msg, took_ms, result}` |
 
 ## Firmware (OTA)
@@ -65,7 +65,16 @@ A one-time change, not a setting (`ssid` / `pass` are read-only on `PUT /devices
 
 `GET /weather/places`, `GET /weather/search?q=` — your places in Pocket Weather (through Pocket Core or a direct token), to fill a clock's place, coordinates and time zone.
 
-`GET /remote/machines`, `GET /remote/commands` — your computers and your saved commands in Pocket Remote (through Pocket Core: `remote:read`, `remote:run`; or a direct token), for a Smart button's `wake` and `command` actions. `{connected, error?, open_url, machines | commands}`.
+## Servers (SSH, for a press that runs a command)
+
+| | |
+|---|---|
+| `GET /servers` | Your servers: `name`, `host`, `port`, `username`, `has_password`, `has_key`, `public_key`, `host_key` (learned on first sign-in). Never a password or private key |
+| `POST /servers` | `name`, `host`, `port` (22), `username`, and `password`, `private_key` (OpenSSH/PEM; a passphrase goes in `password`) or `generate_key: true` (an ed25519 key made here; add the returned `public_key` to the server's `authorized_keys`). Sealed with AES-256-GCM (the WiFi key) |
+| `PUT /servers/{id}` | Any subset; `password`/`private_key` "" = keep, `clear_password`, `clear_key`, `generate_key`. A new address forgets the host key |
+| `DELETE /servers/{id}` | Remove it |
+| `POST /servers/{id}/test` | Sign in and run `true` → `{ok, message, took_ms}` |
+| `POST /servers/{id}/trust-again` | Forget its host key (after a reinstall) |
 
 ## Settings, people, data
 

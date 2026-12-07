@@ -123,6 +123,7 @@ export default function Layout() {
     { id: 'settings', label: 'Settings', icon: 'settings', hint: ',', run: () => navigate('/settings') },
     { id: 'address', label: 'Settings: address for your devices', icon: 'server', keywords: 'server_url https url', run: () => navigate('/settings/general') },
     { id: 'notify', label: 'Settings: notifications', icon: 'bell', keywords: 'offline alert refused', run: () => navigate('/settings/notifications') },
+    { id: 'servers', label: 'Settings: servers (SSH, for button commands)', icon: 'server', keywords: 'ssh command run wake', run: () => navigate('/settings/servers') },
     { id: 'apps', label: 'Settings: connected apps', icon: 'layers', keywords: 'weather core integrations', run: () => navigate('/settings/apps') },
     { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setShortcuts(true) },
   ]
