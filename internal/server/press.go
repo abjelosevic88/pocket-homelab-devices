@@ -29,14 +29,21 @@ import (
 // pressAction is what one kind of press (short or long) does. Type picks the
 // runner; the rest is the runner's settings and how the LED shows the outcome.
 type pressAction struct {
-	Type string `json:"type"` // none | webhook
+	Type string `json:"type"` // none | webhook | wake | command
 
 	// webhook
 	Method    string `json:"method,omitempty"`
 	URL       string `json:"url,omitempty"`
 	Header    string `json:"header,omitempty"` // one "Name: value"
 	Body      string `json:"body,omitempty"`
-	TimeoutMS int    `json:"timeout_ms,omitempty"`
+	TimeoutMS int    `json:"timeout_ms,omitempty"` // webhook, wake, command: how long the button waits
+
+	// wake: a computer in Pocket Remote (Wake-on-LAN); command: a command
+	// saved on one of them. The names are kept for the log and the editor.
+	MachineID   int64  `json:"machine_id,omitempty"`
+	MachineName string `json:"machine_name,omitempty"`
+	CommandID   int64  `json:"command_id,omitempty"`
+	CommandName string `json:"command_name,omitempty"`
 
 	// the LED: "" = the device's default (green when ok, red when not)
 	OKLED       string `json:"ok_led,omitempty"`
@@ -61,7 +68,7 @@ const (
 )
 
 var (
-	pressTypes   = map[string]bool{"none": true, "webhook": true}
+	pressTypes   = map[string]bool{"none": true, "webhook": true, "wake": true, "command": true}
 	pressLEDs    = map[string]bool{"": true, "green": true, "red": true, "orange": true, "off": true}
 	pressPattern = map[string]bool{"": true, "solid": true, "blink": true}
 	pressMethods = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
@@ -73,7 +80,7 @@ func (a *pressAction) normalize() error {
 		a.Type = "none"
 	}
 	if !pressTypes[a.Type] {
-		return fmt.Errorf("a press does none or webhook, not %q", a.Type)
+		return fmt.Errorf("a press does none, webhook, wake or command, not %q", a.Type)
 	}
 	if !pressLEDs[a.OKLED] || !pressLEDs[a.FailLED] {
 		return errors.New("the LED is green, red, orange or off")
@@ -87,9 +94,28 @@ func (a *pressAction) normalize() error {
 	if len([]rune(a.Msg)) > 64 {
 		return errors.New("the message is at most 64 characters (the button keeps 32)")
 	}
+	if a.Type != "wake" {
+		a.MachineID, a.MachineName = 0, ""
+	}
+	if a.Type != "command" {
+		a.CommandID, a.CommandName = 0, ""
+	}
 	if a.Type != "webhook" {
-		a.Method, a.URL, a.Header, a.Body, a.TimeoutMS = "", "", "", "", 0
+		a.Method, a.URL, a.Header, a.Body = "", "", "", ""
+	}
+	switch a.Type {
+	case "none":
+		a.TimeoutMS = 0
 		return nil
+	case "wake", "command":
+		if a.Type == "wake" && a.MachineID <= 0 {
+			return errors.New("pick the computer to wake")
+		}
+		if a.Type == "command" && a.CommandID <= 0 {
+			return errors.New("pick the command to run")
+		}
+		a.MachineName, a.CommandName = trimRunes(a.MachineName, 120), trimRunes(a.CommandName, 120)
+		return a.checkTimeout("Pocket Remote")
 	}
 	a.Method = strings.ToUpper(strings.TrimSpace(a.Method))
 	if a.Method == "" {
@@ -113,13 +139,25 @@ func (a *pressAction) normalize() error {
 	if len(a.Body) > maxPressBody {
 		return errors.New("the body is at most 4 KiB")
 	}
+	return a.checkTimeout("the webhook")
+}
+
+func (a *pressAction) checkTimeout(what string) error {
 	if a.TimeoutMS == 0 {
 		a.TimeoutMS = webhookTimeoutDefault
 	}
 	if a.TimeoutMS < 200 || a.TimeoutMS > webhookTimeoutMax {
-		return errors.New("wait 200 to 2000 ms for the webhook (the button is waiting)")
+		return fmt.Errorf("wait 200 to 2000 ms for %s (the button is waiting)", what)
 	}
 	return nil
+}
+
+func trimRunes(v string, n int) string {
+	v = strings.TrimSpace(v)
+	if r := []rune(v); len(r) > n {
+		return string(r[:n])
+	}
+	return v
 }
 
 // templateKeys turns every placeholder into a harmless sample (to check a URL).
@@ -274,6 +312,10 @@ func (s *Server) runPressAction(ctx context.Context, d *store.Device, a pressAct
 	switch a.Type {
 	case "webhook":
 		return s.runWebhook(ctx, d, a, in, now)
+	case "wake":
+		return s.runWake(ctx, d, a)
+	case "command":
+		return s.runRemoteCommand(ctx, d, a)
 	default:
 		return true, ""
 	}
@@ -469,8 +511,13 @@ func (s *Server) handlePutPressAction(w http.ResponseWriter, r *http.Request) {
 
 func describePress(c pressConfig) string {
 	one := func(a pressAction) string {
-		if a.Type == "webhook" {
+		switch a.Type {
+		case "webhook":
 			return a.Method + " " + a.URL
+		case "wake":
+			return "wake " + firstNonEmpty(a.MachineName, fmt.Sprintf("computer %d", a.MachineID))
+		case "command":
+			return "run " + firstNonEmpty(a.CommandName, fmt.Sprintf("command %d", a.CommandID))
 		}
 		return "only logged"
 	}

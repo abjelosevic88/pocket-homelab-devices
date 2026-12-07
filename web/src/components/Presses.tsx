@@ -1,6 +1,7 @@
 // Press devices (the Smart button): what a press does, the press log and
 // the battery trend.
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, V1 } from '../lib/api'
 import { ago } from '../lib/format'
 import { when } from '../lib/devices'
@@ -46,7 +47,7 @@ export function PressLog({ presses, kind, compact = false, lowMV }: { presses: P
               {p.restarted && <span className="tag press-flag" title="The press counter started again (settings erased)">counter reset</span>}
             </span>
             <span>{p.long ? <span className="tag info">long</span> : <span className="muted">short</span>} <span className="muted small">{p.held_ms} ms</span></span>
-            <span className="press-res"><Led res={res} /><span>{p.ok ? (p.action === 'webhook' ? 'Webhook OK' : 'Logged') : 'Failed'}</span>{(p.msg || res.msg) ? <span className="muted small"> · {String(res.msg || p.msg)}</span> : null}{p.action === 'webhook' && <span className="muted small"> · {p.took_ms} ms</span>}</span>
+            <span className="press-res"><Led res={res} /><span>{p.ok ? (ACTION_OK[p.action] || 'Logged') : 'Failed'}</span>{(p.msg || res.msg) ? <span className="muted small"> · {String(res.msg || p.msg)}</span> : null}{p.action !== 'none' && p.action !== '' && <span className="muted small"> · {p.took_ms} ms</span>}</span>
             {!compact && <span className={low ? 'bad' : ''}>{battLabel(p)}{p.charging && <Icon name="plug" size={12} className="press-chg" />}</span>}
             {!compact && <span className="muted small">{p.rssi != null ? `${p.rssi} dBm` : '—'}</span>}
             {!compact && <span className="mono small">{p.fw || '—'}</span>}
@@ -80,14 +81,63 @@ function BatteryTrend({ id }: { id: number }) {
 // ---- what a press does ----
 
 const EMPTY: PressAction = { type: 'none' }
+const ACTION_OK: Record<string, string> = { webhook: 'Webhook OK', wake: 'Woken', command: 'Ran' }
+
+type RemoteList = { connected: boolean; error?: string; open_url?: string; machines?: RemoteMachine[]; commands?: RemoteCommand[] }
+type RemoteMachine = { id: number; name: string; kind: string; mac_address: string; status?: { state: string } }
+type RemoteCommand = { id: number; machine_id: number; machine_name: string; name: string }
+
+/** Pick a computer to wake or a saved command to run, from the person's Pocket Remote. */
+function RemotePicker({ value, set }: { value: PressAction; set: (p: Partial<PressAction>) => void }) {
+  const wake = value.type === 'wake'
+  const { data, reload } = useAsync(() => api.get<RemoteList>(`${V1}/remote/${wake ? 'machines' : 'commands'}`), [wake])
+  if (!data) return <Loading label="Asking Pocket Remote…" />
+  const open = data.open_url ? <a href={wake ? data.open_url : `${data.open_url.replace(/\/$/, '')}/commands`} target="_blank" rel="noreferrer">Pocket Remote</a> : 'Pocket Remote'
+  if (!data.connected || data.error) return (
+    <div className="press-remote-off">
+      <p className="small"><Icon name="alert" size={14} /> {data.error || 'Pocket Remote is not connected.'}</p>
+      <p className="muted small">{data.connected ? <>Check {open}, then </> : <>Connect it in <Link to="/settings/apps">Settings → Connected apps</Link>, then </>}<button type="button" className="btn sm ghost" onClick={reload}>try again</button></p>
+    </div>
+  )
+  if (wake) {
+    const ms = data.machines || []
+    const cur = ms.find(m => m.id === value.machine_id)
+    return <>
+      <Field label="Computer" help={<>Pocket Remote sends the Wake-on-LAN signal from the server's network. {cur && !cur.mac_address ? <b>Add this computer's network card (MAC) address in {open} (Edit → Wake) first.</b> : <>Computers and their MAC addresses are in {open}.</>}</>}>
+        <Select ariaLabel="Computer" value={value.machine_id ? String(value.machine_id) : ''} placeholder={ms.length ? 'Choose a computer…' : 'No computers in Pocket Remote yet'}
+          onChange={v => { const m = ms.find(x => String(x.id) === v); set({ machine_id: Number(v), machine_name: m?.name || '' }) }}
+          options={ms.map(m => ({ value: String(m.id), label: m.name, hint: m.mac_address ? (m.status?.state === 'online' ? 'on now' : '') : 'no MAC address yet' }))} />
+      </Field>
+      {value.machine_id && !cur ? <p className="small bad">{value.machine_name || 'The chosen computer'} is no longer in Pocket Remote: pick another.</p> : null}
+    </>
+  }
+  const cs = data.commands || []
+  const cur = cs.find(c => c.id === value.command_id)
+  return <>
+    <Field label="Command" help={<>Runs over SSH on its computer, with that computer's sign-in. Save and edit commands in {open} → Commands; Devices sees only their names.</>}>
+      <Select ariaLabel="Command" value={value.command_id ? String(value.command_id) : ''} placeholder={cs.length ? 'Choose a command…' : 'No saved commands in Pocket Remote yet'}
+        onChange={v => { const c = cs.find(x => String(x.id) === v); set({ command_id: Number(v), command_name: c?.name || '' }) }}
+        options={cs.map(c => ({ value: String(c.id), label: c.name, group: c.machine_name }))} />
+    </Field>
+    {value.command_id && !cur ? <p className="small bad">{value.command_name || 'The chosen command'} is no longer in Pocket Remote: pick another.</p> : null}
+  </>
+}
 
 function ActionEditor({ value, onChange, onTest, testing }: { value: PressAction; onChange: (a: PressAction) => void; onTest: () => void; testing: boolean }) {
   const set = (p: Partial<PressAction>) => onChange({ ...value, ...p })
   const hook = value.type === 'webhook'
+  const remote = value.type === 'wake' || value.type === 'command'
+  const acts = hook || remote
   return (
     <div className="stack press-action">
       <Segmented value={value.type} onChange={t => set({ type: t, method: value.method || 'POST', timeout_ms: value.timeout_ms || 1500 })} label="What it does"
-        options={[{ value: 'none', label: 'Only log it' }, { value: 'webhook', label: 'Call a webhook' }]} />
+        options={[{ value: 'none', label: 'Only log it' }, { value: 'webhook', label: 'Call a webhook' }, { value: 'wake', label: 'Wake a computer' }, { value: 'command', label: 'Run a command' }]} />
+      {remote && <>
+        <RemotePicker value={value} set={set} />
+        <Field label="Wait for Pocket Remote" help={value.type === 'command' ? '200 to 2000 ms. A command still running then counts as started (the LED shows it worked) and goes on to the end; its outcome is in Pocket Remote → Commands.' : '200 to 2000 ms. The button waits with its WiFi on.'}>
+          <span className="num-field"><input type="number" min={200} max={2000} step={100} value={value.timeout_ms || 1500} onChange={e => set({ timeout_ms: Number(e.target.value) })} /><span className="muted small">ms</span></span>
+        </Field>
+      </>}
       {hook && <>
         <div className="press-url">
           <Field label="Method" group><Select value={value.method || 'POST'} onChange={m => set({ method: m })} ariaLabel="Method" options={['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map(m => ({ value: m, label: m }))} /></Field>
@@ -99,11 +149,12 @@ function ActionEditor({ value, onChange, onTest, testing }: { value: PressAction
         <Field label="Wait for the webhook" help="200 to 2000 ms. The button waits with its WiFi on, so keep it short."><span className="num-field"><input type="number" min={200} max={2000} step={100} value={value.timeout_ms || 1500} onChange={e => set({ timeout_ms: Number(e.target.value) })} /><span className="muted small">ms</span></span></Field>
       </>}
       <div className="press-leds">
-        <LedRow title={hook ? 'LED when it worked' : 'LED'} led={value.ok_led || ''} pattern={value.ok_pattern || ''} def="green" onChange={(l, p) => set({ ok_led: l, ok_pattern: p })} />
-        {hook && <LedRow title="LED when it failed" led={value.fail_led || ''} pattern={value.fail_pattern || ''} def="red" onChange={(l, p) => set({ fail_led: l, fail_pattern: p })} />}
+        <LedRow title={acts ? 'LED when it worked' : 'LED'} led={value.ok_led || ''} pattern={value.ok_pattern || ''} def="green" onChange={(l, p) => set({ ok_led: l, ok_pattern: p })} />
+        {acts && <LedRow title="LED when it failed" led={value.fail_led || ''} pattern={value.fail_pattern || ''} def="red" onChange={(l, p) => set({ fail_led: l, fail_pattern: p })} />}
         <div className="led-row"><span className="led-row-title">Show it for</span><span className="num-field"><input type="number" min={0} max={10000} step={100} value={value.ms || 0} onChange={e => set({ ms: Number(e.target.value) })} /><span className="muted small">ms</span></span><span className="muted small">0 = the button's own “Show the result for”</span></div>
       </div>
-      {hook && <div className="row"><button type="button" className="btn sm" disabled={testing || !value.url} onClick={onTest}>{testing ? <Spinner /> : <Icon name="send" size={14} />}Try it now</button><span className="muted small">Calls the webhook once with the last press, logs nothing.</span></div>}
+      {acts && <div className="row"><button type="button" className="btn sm" disabled={testing || (hook ? !value.url : value.type === 'wake' ? !value.machine_id : !value.command_id)} onClick={onTest}>{testing ? <Spinner /> : <Icon name="send" size={14} />}Try it now</button>
+        <span className="muted small">{hook ? 'Calls the webhook once with the last press, logs nothing.' : value.type === 'wake' ? 'Really wakes the computer now; logs nothing here.' : 'Really runs the command now; logs nothing here.'}</span></div>}
     </div>
   )
 }

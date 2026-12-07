@@ -48,7 +48,7 @@ A one-time change, not a setting (`ssid` / `pass` are read-only on `PUT /devices
 | `GET /devices/{id}/presses?before&limit` | `{presses:[{at, seq, long, held_ms, lost, restarted, battery_mv, battery_pct, charging, rssi, fw, action, ok, msg, took_ms, result}], last_30_days:{presses, long, lost, failed}}`, newest first |
 | `GET /devices/{id}/battery?days=90` | The battery of every press: `[{at, mv, pct}]`, oldest first |
 | `GET /devices/{id}/press-action` | `{short:{type, …}, long:{…} or null}` (`null` = long presses do the same) |
-| `PUT /devices/{id}/press-action` | Same shape. `type` `none` or `webhook` (`method`, `url`, `header` "Name: value", `body`, `timeout_ms` 200..2000); per action `ok_led` / `fail_led` (green, red, orange, off), `ok_pattern` / `fail_pattern` (solid, blink), `ms` (0 = the button's `result_ms`), `msg`. Fill-ins: `{device}` `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}` `{time}`. |
+| `PUT /devices/{id}/press-action` | Same shape. `type` `none`, `webhook` (`method`, `url`, `header` "Name: value", `body`, `timeout_ms` 200..2000), `wake` (`machine_id`, `machine_name`: a computer in Pocket Remote, `timeout_ms`) or `command` (`command_id`, `command_name`: a command saved in Pocket Remote; still running after `timeout_ms` = started, ok); per action `ok_led` / `fail_led` (green, red, orange, off), `ok_pattern` / `fail_pattern` (solid, blink), `ms` (0 = the button's `result_ms`), `msg`. Fill-ins: `{device}` `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}` `{time}`. |
 | `POST /devices/{id}/press-action/test` | `{"long":false,"action":{…}}` runs an action once with the last press (or the saved one without `action`); logs nothing → `{ok, msg, took_ms, result}` |
 
 ## Firmware (OTA)
@@ -64,6 +64,8 @@ A one-time change, not a setting (`ssid` / `pass` are read-only on `PUT /devices
 ## Pocket Weather
 
 `GET /weather/places`, `GET /weather/search?q=` — your places in Pocket Weather (through Pocket Core or a direct token), to fill a clock's place, coordinates and time zone.
+
+`GET /remote/machines`, `GET /remote/commands` — your computers and your saved commands in Pocket Remote (through Pocket Core: `remote:read`, `remote:run`; or a direct token), for a Smart button's `wake` and `command` actions. `{connected, error?, open_url, machines | commands}`.
 
 ## Settings, people, data
 

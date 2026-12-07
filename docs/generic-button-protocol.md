@@ -139,7 +139,10 @@ The server's copy is `internal/kinds/generic-button.json`
   optionally, another for long ones: `none` (log only, `ok: true`) or
   `webhook` (method, URL, one header, body template with `{device}`
   `{device_id}` `{seq}` `{long}` `{held_ms}` `{battery}` `{battery_mv}`
-  `{time}`; 2xx = ok; cut off after 200 to 2000 ms, default 1500). The LED
+  `{time}`; 2xx = ok; cut off after 200 to 2000 ms, default 1500), `wake`
+  (Wake-on-LAN for a computer in Pocket Remote) or `command` (run a command
+  saved in Pocket Remote over SSH; still running at the cut-off = started,
+  ok). The LED
   colour and pattern for success and failure, the time and a message are
   set per action. The answer is always `200` with `result`; a failed action is
   `ok: false` with the reason in `msg` ("HTTP 500", "webhook timeout 1500 ms").

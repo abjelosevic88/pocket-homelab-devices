@@ -22,7 +22,12 @@ import (
 // tokens are asked for per request with only the scopes the work needs and
 // never kept, so a link switched off in Core applies at once.
 
-const scopeWeatherRead = "weather:read"
+const (
+	scopeWeatherRead = "weather:read"
+	scopeRemoteRead  = "remote:read"
+	scopeRemoteWake  = "remote:wake"
+	scopeRemoteRun   = "remote:run"
+)
 
 // pocketApp is one sibling Pocket app Devices acts in.
 type pocketApp struct {
@@ -33,7 +38,8 @@ type pocketApp struct {
 
 var (
 	appWeather = pocketApp{"weather", "Pocket Weather", []string{scopeWeatherRead}, "Pick a clock's place (name, coordinates, time zone) from your places, or search for one"}
-	pocketApps = []pocketApp{appWeather}
+	appRemote  = pocketApp{"remote", "Pocket Remote", []string{scopeRemoteRead, scopeRemoteWake, scopeRemoteRun}, "A Smart button press wakes one of your computers (Wake-on-LAN) or runs a command you saved on one"}
+	pocketApps = []pocketApp{appWeather, appRemote}
 )
 
 func appBySlug(slug string) (pocketApp, bool) {
@@ -116,6 +122,8 @@ func connSettings(st store.Settings, a pocketApp) (mode, url, token, public stri
 	switch a.slug {
 	case "weather":
 		return st.WeatherMode, st.WeatherURL, st.WeatherToken, st.WeatherPublicURL
+	case "remote":
+		return st.RemoteMode, st.RemoteURL, st.RemoteToken, st.RemotePublicURL
 	}
 	return "", "", "", ""
 }

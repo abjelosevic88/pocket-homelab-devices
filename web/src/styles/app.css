@@ -146,3 +146,6 @@
   .page-header h1 { font-size: 19px; }
   .page-header .actions { width: 100%; }
 }
+.press-action > .segmented { flex-wrap: wrap; max-width: 100%; }
+.press-remote-off { border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.press-remote-off p { margin: 0; }

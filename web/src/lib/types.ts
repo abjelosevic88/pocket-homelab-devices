@@ -13,6 +13,8 @@ export interface Settings {
   notify_url: string; notify_format: string; notify_configured: boolean
   weather_mode: ConnMode; weather_via: ConnVia; weather_detail: string; weather_open_url: string; weather_configured: boolean
   weather_url: string; weather_token: string; weather_public_url: string
+  remote_mode: ConnMode; remote_via: ConnVia; remote_detail: string; remote_open_url: string; remote_configured: boolean
+  remote_url: string; remote_token: string; remote_public_url: string
   setup_complete: boolean; base_url: string
 }
 
@@ -88,7 +90,9 @@ export interface Press {
 export interface PressStats { presses: number; long: number; lost: number; failed: number; since: string }
 export interface BatteryPoint { at: string; mv: number | null; pct: number | null }
 export interface PressAction {
-  type: 'none' | 'webhook'; method?: string; url?: string; header?: string; body?: string; timeout_ms?: number
+  type: 'none' | 'webhook' | 'wake' | 'command'; method?: string; url?: string; header?: string; body?: string; timeout_ms?: number
+  /** wake: a computer in Pocket Remote; command: a command saved there. */
+  machine_id?: number; machine_name?: string; command_id?: number; command_name?: string
   ok_led?: string; ok_pattern?: string; fail_led?: string; fail_pattern?: string; ms?: number; msg?: string
 }
 export interface PressConfig { short: PressAction; long: PressAction | null }

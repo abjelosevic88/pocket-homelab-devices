@@ -94,6 +94,8 @@ func (s *Server) Router() http.Handler {
 			// Pocket Weather: a clock's place
 			r.Get("/weather/places", s.handleWeatherPlaces)
 			r.Get("/weather/search", s.handleWeatherSearch)
+			r.Get("/remote/machines", s.handleRemoteMachines)
+			r.Get("/remote/commands", s.handleRemoteCommands)
 
 			r.Post("/integrations/test", s.handleIntegrationTest)
 			r.Post("/notify/test", s.handleNotifyTest)

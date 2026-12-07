@@ -75,4 +75,4 @@ func (s *Server) reportModesSoon() {
 
 // modeKeys are the settings that can change a person's effective mode: the
 // mode itself, and the token (a saved token makes the default direct).
-var modeKeys = []string{"weather_mode", "weather_token"}
+var modeKeys = []string{"weather_mode", "weather_token", "remote_mode", "remote_token"}
