@@ -103,6 +103,14 @@ func (s *Server) Router() http.Handler {
 			r.Post("/servers/{id}/test", s.handleTestServer)
 			r.Post("/servers/{id}/trust-again", s.handleTrustServerAgain)
 
+			// visual space planner (plans_api.go)
+			r.Get("/plans", s.handleListPlans)
+			r.Post("/plans", s.handleCreatePlan)
+			r.Get("/plans/{id}", s.handleGetPlan)
+			r.Put("/plans/{id}", s.handleUpdatePlan)
+			r.Post("/plans/{id}/duplicate", s.handleDuplicatePlan)
+			r.Delete("/plans/{id}", s.handleDeletePlan)
+
 			r.Post("/integrations/test", s.handleIntegrationTest)
 			r.Post("/notify/test", s.handleNotifyTest)
 

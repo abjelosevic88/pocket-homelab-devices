@@ -154,6 +154,9 @@ func (s *Server) ownerReady(ctx context.Context, owner int64) error {
 		if err := s.seedDemo(ctx, owner); err != nil {
 			return err
 		}
+		if err := s.seedDemoPlans(ctx, owner); err != nil {
+			return err
+		}
 		go s.demoLoop(context.WithoutCancel(ctx))
 	}
 	return nil

@@ -5,7 +5,7 @@ import type { Device } from '../lib/types'
 import { Icon } from './icons'
 import type { CreateKind } from './Layout'
 
-export function Sidebar({ onCreate, onNavigate, devices }: { onCreate: (k: CreateKind) => void; onNavigate: () => void; devices: Device[] | null }) {
+export function Sidebar({ onCreate, onNavigate, devices, planCount }: { onCreate: (k: CreateKind) => void; onNavigate: () => void; devices: Device[] | null; planCount?: number }) {
   const { status, settings } = useApp()
   const title = settings?.title || status?.title || 'Pocket Devices'
   const list = devices || []
@@ -15,6 +15,7 @@ export function Sidebar({ onCreate, onNavigate, devices }: { onCreate: (k: Creat
   const alerting = list.filter(d => d.alerts.length > 0).length
   const nav: { to: string; label: string; icon: string; end?: boolean; count?: string }[] = [
     { to: '/', label: 'All devices', icon: 'cpu', end: true, count: list.length ? String(list.length) : undefined },
+    { to: '/planner', label: 'Planner', icon: 'map', count: planCount ? String(planCount) : undefined },
     { to: '/firmware', label: 'Firmware', icon: 'package' },
   ]
   // devices grouped by place, places in order of first appearance (the list is sorted by name)

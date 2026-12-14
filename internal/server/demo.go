@@ -317,3 +317,114 @@ func (s *Server) seedDemoPresses(ctx context.Context, owner int64, d *store.Devi
 	}
 	return seq
 }
+
+// seedDemoPlans adds two starter visual plans (a Home floor plan linked to the
+// simulated devices, and a Backyard & garden plan with planned outdoor gear).
+func (s *Server) seedDemoPlans(ctx context.Context, owner int64) error {
+	ctx = context.WithoutCancel(ctx)
+	key := fmt.Sprintf("seeded:%d:demo-plans", owner)
+	if _, _, done := s.store.CacheGet(ctx, key); done {
+		return nil
+	}
+	ds, err := s.store.ListDevices(ctx, owner)
+	if err != nil {
+		return err
+	}
+	byName := map[string]int64{}
+	for _, d := range ds {
+		byName[d.Name] = d.ID
+	}
+	devID := func(name string) any {
+		if id, ok := byName[name]; ok && id > 0 {
+			return id
+		}
+		return nil
+	}
+	rect := func(x, y, w, h int) []map[string]int {
+		return []map[string]int{{"x": x, "y": y}, {"x": x + w, "y": y}, {"x": x + w, "y": y + h}, {"x": x, "y": y + h}}
+	}
+	homeData := map[string]any{
+		"zones": []map[string]any{
+			{"id": "z-living", "name": "Living room", "preset": "room", "points": rect(0, 0, 500, 420)},
+			{"id": "z-bedroom", "name": "Bedroom", "preset": "room", "points": rect(500, 0, 380, 340)},
+			{"id": "z-office", "name": "Office", "preset": "room", "points": rect(880, 0, 300, 340)},
+			{"id": "z-kitchen", "name": "Kitchen", "preset": "wet", "points": rect(0, 420, 340, 300)},
+			{"id": "z-bath", "name": "Bathroom", "preset": "wet", "points": rect(340, 420, 220, 300)},
+			{"id": "z-hall", "name": "Hallway", "preset": "hall", "points": rect(560, 340, 620, 200)},
+		},
+		"barriers": []map[string]any{
+			{"id": "b-entry", "kind": "gate", "a": map[string]int{"x": 780, "y": 540}, "b": map[string]int{"x": 870, "y": 540}},
+		},
+		"nodes": []map[string]any{
+			{"id": "n-living-clim", "device_id": devID("Living room climate"), "blueprint": "climate-sensor", "label": "Living room climate", "x": 140, "y": 110, "coverage": map[string]any{"shape": "circle", "radius": 320}},
+			{"id": "n-bed-clock", "device_id": devID("Bedroom clock"), "blueprint": "ntp-clock", "label": "Bedroom clock", "x": 690, "y": 65},
+			{"id": "n-office-air", "device_id": devID("Office air"), "blueprint": "air-quality", "label": "Office air", "x": 1030, "y": 240, "coverage": map[string]any{"shape": "circle", "radius": 260}},
+			{"id": "n-office-clock", "device_id": devID("Office clock"), "blueprint": "ntp-clock", "label": "Office clock", "x": 1080, "y": 65},
+			{"id": "n-kitchen-clock", "device_id": devID("Kitchen clock"), "blueprint": "ntp-clock", "label": "Kitchen clock", "x": 95, "y": 485},
+			{"id": "n-coffee", "device_id": devID("Coffee machine"), "blueprint": "smart-plug", "label": "Coffee machine", "x": 265, "y": 495},
+			{"id": "n-sink", "device_id": devID("Under the sink"), "blueprint": "leak-sensor", "label": "Under the sink", "x": 95, "y": 655, "coverage": map[string]any{"shape": "circle", "radius": 110}},
+			{"id": "n-bath-clim", "device_id": devID("Bathroom climate"), "blueprint": "climate-sensor", "label": "Bathroom climate", "x": 450, "y": 635},
+			{"id": "n-door-btn", "device_id": devID("Door button"), "blueprint": "smart-button", "label": "Door button", "x": 700, "y": 490},
+			{"id": "n-front-door", "device_id": devID("Front door"), "blueprint": "contact-sensor", "label": "Front door", "x": 830, "y": 540},
+			{"id": "n-hall-motion", "device_id": devID("Hallway motion"), "blueprint": "motion-sensor", "label": "Hallway motion", "x": 1080, "y": 395, "coverage": map[string]any{"shape": "cone", "radius": 420, "angle": 100, "heading": 150}},
+			{"id": "n-router", "device_id": nil, "blueprint": "wifi-ap", "label": "Main WiFi router", "x": 620, "y": 385, "planned": false, "coverage": map[string]any{"shape": "circle", "radius": 680}},
+			{"id": "n-entry-cam", "device_id": nil, "blueprint": "camera", "label": "Porch camera", "x": 955, "y": 565, "planned": true, "notes": "PoE camera covering front path", "coverage": map[string]any{"shape": "cone", "radius": 380, "angle": 110, "heading": 105}},
+		},
+		"links": []map[string]any{
+			{"id": "l-btn-coffee", "from": "n-door-btn", "to": "n-coffee", "kind": "trigger", "label": "Short press → coffee on"},
+			{"id": "l-motion-cam", "from": "n-hall-motion", "to": "n-entry-cam", "kind": "trigger", "label": "Motion → record clip"},
+			{"id": "l-router-cam", "from": "n-router", "to": "n-entry-cam", "kind": "power", "label": "PoE cable"},
+		},
+		"labels": []map[string]any{
+			{"id": "lb-entry", "text": "Front entrance", "x": 825, "y": 600},
+		},
+	}
+	gardenData := map[string]any{
+		"zones": []map[string]any{
+			{"id": "g-house", "name": "House", "preset": "room", "points": rect(0, 0, 750, 320)},
+			{"id": "g-patio", "name": "Patio", "preset": "patio", "points": rect(80, 320, 480, 220)},
+			{"id": "g-lawn", "name": "Back lawn", "preset": "lawn", "points": rect(0, 540, 920, 540)},
+			{"id": "g-beds", "name": "Vegetable beds", "preset": "garden", "points": rect(920, 420, 340, 420)},
+			{"id": "g-shed", "name": "Garden shed", "preset": "shed", "points": rect(960, 860, 280, 220)},
+			{"id": "g-drive", "name": "Driveway", "preset": "driveway", "points": rect(750, 0, 510, 420)},
+		},
+		"barriers": []map[string]any{
+			{"id": "gb-f1", "kind": "fence", "a": map[string]int{"x": 0, "y": 1080}, "b": map[string]int{"x": 1260, "y": 1080}},
+			{"id": "gb-f2", "kind": "hedge", "a": map[string]int{"x": 0, "y": 320}, "b": map[string]int{"x": 0, "y": 1080}},
+			{"id": "gb-f3", "kind": "fence", "a": map[string]int{"x": 1260, "y": 0}, "b": map[string]int{"x": 1260, "y": 1080}},
+			{"id": "gb-gate", "kind": "gate", "a": map[string]int{"x": 920, "y": 0}, "b": map[string]int{"x": 1160, "y": 0}},
+		},
+		"nodes": []map[string]any{
+			{"id": "gn-cam-drive", "device_id": nil, "blueprint": "camera", "label": "Driveway camera", "x": 750, "y": 290, "planned": true, "coverage": map[string]any{"shape": "cone", "radius": 620, "angle": 105, "heading": 330}},
+			{"id": "gn-cam-back", "device_id": nil, "blueprint": "camera", "label": "Patio camera", "x": 140, "y": 330, "planned": true, "coverage": map[string]any{"shape": "cone", "radius": 720, "angle": 115, "heading": 55}},
+			{"id": "gn-ap", "device_id": nil, "blueprint": "wifi-ap", "label": "Outdoor WiFi AP", "x": 540, "y": 330, "planned": true, "coverage": map[string]any{"shape": "circle", "radius": 900}},
+			{"id": "gn-soil", "device_id": nil, "blueprint": "soil-sensor", "label": "Veg bed soil", "x": 1080, "y": 620, "planned": true, "coverage": map[string]any{"shape": "circle", "radius": 180}},
+			{"id": "gn-sprinkler", "device_id": nil, "blueprint": "sprinkler", "label": "Bed irrigation valve", "x": 940, "y": 620, "planned": true, "coverage": map[string]any{"shape": "cone", "radius": 320, "angle": 140, "heading": 0}},
+			{"id": "gn-shed-hub", "device_id": nil, "blueprint": "relay", "label": "Shed relay box", "x": 1060, "y": 950, "planned": true},
+			{"id": "gn-gate-ctrl", "device_id": nil, "blueprint": "gate-ctrl", "label": "Driveway gate", "x": 920, "y": 30, "planned": true},
+		},
+		"links": []map[string]any{
+			{"id": "gl-soil-valve", "from": "gn-soil", "to": "gn-sprinkler", "kind": "trigger", "label": "Dry soil → water 10 min"},
+			{"id": "gl-shed-valve", "from": "gn-shed-hub", "to": "gn-sprinkler", "kind": "power", "label": "24V valve line"},
+			{"id": "gl-ap-shed", "from": "gn-ap", "to": "gn-shed-hub", "kind": "network", "label": "WiFi"},
+			{"id": "gl-ap-gate", "from": "gn-ap", "to": "gn-gate-ctrl", "kind": "network", "label": "WiFi"},
+		},
+		"labels": []map[string]any{
+			{"id": "glb-tap", "text": "Water tap", "x": 900, "y": 710},
+		},
+	}
+	for _, spec := range []struct {
+		name, kind, notes string
+		data              any
+	}{
+		{"Home network", "home", "Indoor floor plan with connected sensors, clocks, and planned porch camera.", homeData},
+		{"Backyard & garden", "garden", "Outdoor coverage plan for cameras, WiFi reach, and bed irrigation.", gardenData},
+	} {
+		b, _ := json.Marshal(spec.data)
+		p := &store.Plan{Name: spec.name, Kind: spec.kind, Notes: spec.notes, Unit: "m", Data: b}
+		if err := s.store.CreatePlan(ctx, owner, p); err != nil {
+			return err
+		}
+	}
+	return s.store.CachePut(ctx, key, "1")
+}

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -297,18 +298,27 @@ type exportDevice struct {
 	CreatedAt     string                 `json:"created_at"`
 }
 
+type exportPlan struct {
+	Name  string          `json:"name"`
+	Kind  string          `json:"kind"`
+	Notes string          `json:"notes"`
+	Unit  string          `json:"unit"`
+	Data  json.RawMessage `json:"data"`
+}
+
 // exportDoc is the JSON export of one person's data.
 type exportDoc struct {
 	App      string         `json:"app"`
 	Version  string         `json:"version"`
 	Exported string         `json:"exported_at"`
 	Devices  []exportDevice `json:"devices"`
+	Plans    []exportPlan   `json:"plans,omitempty"`
 }
 
 func (s *Server) handleExportJSON(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	uid := actorID(ctx)
-	doc := exportDoc{App: "pocket-devices", Version: Version, Exported: store.Now(), Devices: []exportDevice{}}
+	doc := exportDoc{App: "pocket-devices", Version: Version, Exported: store.Now(), Devices: []exportDevice{}, Plans: []exportPlan{}}
 	ds, err := s.store.ListDevices(ctx, uid)
 	if err != nil {
 		s.fail(w, err, "export")
@@ -336,6 +346,11 @@ func (s *Server) handleExportJSON(w http.ResponseWriter, r *http.Request) {
 			e.Reported[key] = v
 		}
 		doc.Devices = append(doc.Devices, e)
+	}
+	if ps, err := s.store.ListPlans(ctx, uid); err == nil {
+		for _, p := range ps {
+			doc.Plans = append(doc.Plans, exportPlan{Name: p.Name, Kind: p.Kind, Notes: p.Notes, Unit: p.Unit, Data: p.Data})
+		}
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="pocket-devices-export.json"`)
 	writeJSON(w, http.StatusOK, doc)
@@ -430,6 +445,40 @@ func (s *Server) handleImportJSON(w http.ResponseWriter, r *http.Request) {
 			_, _, _ = s.store.SetDesired(ctx, uid, d.ID, k, values, "import", "setting")
 		}
 		counts["devices"]++
+	}
+	if len(doc.Plans) > 0 {
+		existing, _ := s.store.ListPlans(ctx, uid)
+		seen := make(map[string]bool, len(existing))
+		for _, p := range existing {
+			seen[strings.ToLower(p.Name)] = true
+		}
+		for _, ep := range doc.Plans {
+			name := strings.TrimSpace(ep.Name)
+			if name == "" {
+				continue
+			}
+			if seen[strings.ToLower(name)] {
+				counts["already"]++
+				continue
+			}
+			kind := ep.Kind
+			if !validPlanKind(kind) {
+				kind = "home"
+			}
+			unit := ep.Unit
+			if !validPlanUnit(unit) {
+				unit = "m"
+			}
+			raw := ep.Data
+			if len(raw) == 0 || !json.Valid(raw) {
+				raw = json.RawMessage(`{}`)
+			}
+			p := &store.Plan{Name: name, Kind: kind, Notes: ep.Notes, Unit: unit, Data: raw}
+			if err := s.store.CreatePlan(ctx, uid, p); err == nil {
+				counts["plans"]++
+				seen[strings.ToLower(name)] = true
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, counts)
 }

@@ -5,6 +5,7 @@ import './styles/base.css'
 import './styles/devices.css'
 import './styles/app.css'
 import './styles/settings.css'
+import './styles/planner.css'
 import { AppProvider, useApp } from './lib/app-context'
 import { Loading, ToastProvider } from './components/ui'
 import Layout from './components/Layout'
@@ -14,6 +15,8 @@ import Devices from './pages/Devices'
 import DevicePage from './pages/Device'
 import Settings from './pages/Settings'
 import FirmwarePage from './pages/Firmware'
+import PlannerPage from './pages/Planner'
+import PlanViewPage from './pages/PlanView'
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { status, user } = useApp()
@@ -33,6 +36,8 @@ function App() {
       <Route element={<Gate><ErrorBoundary where="devices"><Layout /></ErrorBoundary></Gate>}>
         <Route path="/" element={<Devices />} />
         <Route path="/devices/:id" element={<DevicePage />} />
+        <Route path="/planner" element={<PlannerPage />} />
+        <Route path="/planner/:id" element={<PlanViewPage />} />
         <Route path="/firmware/:kind?" element={<FirmwarePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

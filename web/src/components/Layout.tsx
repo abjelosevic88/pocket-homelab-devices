@@ -67,7 +67,11 @@ export default function Layout() {
   const setCrumb = useCallback((t: string) => setCrumbRaw(t), [])
 
   const [devices, setDevices] = useState<Device[] | null>(null)
-  const load = useCallback(() => { api.get<Device[]>(`${V1}/devices`).then(setDevices).catch(() => {}) }, [])
+  const [planCount, setPlanCount] = useState<number>(0)
+  const load = useCallback(() => {
+    api.get<Device[]>(`${V1}/devices`).then(setDevices).catch(() => {})
+    api.get<{ id: number }[]>(`${V1}/plans`).then(ps => setPlanCount(ps.length)).catch(() => {})
+  }, [])
   useEffect(() => { load() }, [loc.pathname, load])
   useEffect(() => {
     const t = setInterval(() => { if (!document.hidden) load() }, 15000)
@@ -109,6 +113,7 @@ export default function Layout() {
         case '?': e.preventDefault(); setShortcuts(true); break
         case 'n': mk('device'); break
         case 'h': go('/'); break
+        case 'm': go('/planner'); break
         case ',': go('/settings'); break
         case '[': e.preventDefault(); toggleSidebar(); break
       }
@@ -120,6 +125,7 @@ export default function Layout() {
   const commands: PaletteCommand[] = [
     { id: 'add', label: 'Add a device', icon: 'plus', hint: 'N', keywords: 'new clock connect token', run: () => create('device') },
     { id: 'home', label: 'All devices', icon: 'cpu', hint: 'H', run: () => navigate('/') },
+    { id: 'planner', label: 'Planner', icon: 'map', hint: 'M', keywords: 'canvas map floorplan garden network coverage', run: () => navigate('/planner') },
     { id: 'settings', label: 'Settings', icon: 'settings', hint: ',', run: () => navigate('/settings') },
     { id: 'address', label: 'Settings: address for your devices', icon: 'server', keywords: 'server_url https url', run: () => navigate('/settings/general') },
     { id: 'notify', label: 'Settings: notifications', icon: 'bell', keywords: 'offline alert refused', run: () => navigate('/settings/notifications') },
@@ -135,13 +141,13 @@ export default function Layout() {
         <div className={`app ${sidebarOpen ? 'with-sidebar' : 'no-sidebar'} ${mobile ? 'is-mobile' : ''} ${drawer ? 'drawer-mode' : ''}`}>
           {drawer && sidebarOpen && <div className="drawer-backdrop" onClick={e => { if (e.timeStamp - drawerOpenedAt.current > 400) setSidebarOpen(false) }} />}
           <div className={`sidebar-wrap ${sidebarOpen ? 'open' : ''}`}>
-            <Sidebar onCreate={create} onNavigate={closeDrawer} devices={devices} />
+            <Sidebar onCreate={create} onNavigate={closeDrawer} devices={devices} planCount={planCount} />
           </div>
           <div className="main">
             <TopBar onMenu={toggleSidebar} onPalette={() => setPalette(true)} mobile={mobile} compact={narrow} sidebarOpen={sidebarOpen} crumb={crumb} />
             <main className="content"><div className="content-inner"><Outlet /></div></main>
           </div>
-          {mobile && <button type="button" className="fab" aria-label="Add a device" title="Add a device" onClick={() => create('device')}><Icon name="plus" size={24} strokeWidth={2.2} /></button>}
+          {mobile && !/^\/planner\/\d+/.test(loc.pathname) && <button type="button" className="fab" aria-label="Add a device" title="Add a device" onClick={() => create('device')}><Icon name="plus" size={24} strokeWidth={2.2} /></button>}
           {palette && <CommandPalette onClose={() => setPalette(false)} commands={commands} devices={devices} />}
           {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
           {modal?.kind === 'device' && <AddDeviceModal onClose={closeModal} onAdded={d => { announceChange(); navigate(`/devices/${d.device.id}`, { state: { fresh: d } }); closeModal() }} />}
@@ -151,7 +157,12 @@ export default function Layout() {
   )
 }
 
-const SECTION: Record<string, [string, string]> = { '': ['Devices', '/'], devices: ['Devices', '/'] }
+const SECTION: Record<string, [string, string]> = {
+  '': ['Devices', '/'],
+  devices: ['Devices', '/'],
+  planner: ['Planner', '/planner'],
+  firmware: ['Firmware', '/firmware'],
+}
 
 function TopBar({ onMenu, onPalette, mobile, compact, sidebarOpen, crumb }: { onMenu: () => void; onPalette: () => void; mobile: boolean; compact: boolean; sidebarOpen: boolean; crumb: string }) {
   const { user, themeMode, setThemeMode, status, setUser } = useApp()

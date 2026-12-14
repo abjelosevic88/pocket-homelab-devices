@@ -1,10 +1,10 @@
 import { Modal } from './ui'
 
 const GROUPS: { title: string; keys: [string[], string][] }[] = [
-  { title: 'Go to', keys: [[['h'], 'Devices'], [[','], 'Settings'], [['/'], 'Search & commands'], [['⌘', 'K'], 'Search & commands']] },
+  { title: 'Go to', keys: [[['h'], 'Devices'], [['m'], 'Planner'], [[','], 'Settings'], [['/'], 'Search & commands'], [['⌘', 'K'], 'Search & commands']] },
   { title: 'Make', keys: [[['n'], 'Add a device']] },
-  { title: 'Window', keys: [[['['], 'Show or hide the sidebar'], [['esc'], 'Close a dialog or menu']] },
-  { title: 'Help', keys: [[['?'], 'This sheet']] },
+  { title: 'Planner canvas', keys: [[['v'], 'Select & pan'], [['z'], 'Draw zone'], [['p'], 'Draw polygon shape'], [['w'], 'Draw wall / fence'], [['l'], 'Link devices'], [['a'], 'Place a device'], [['r'], 'Rotate coverage cone'], [['0'], 'Fit to view'], [['⌘', 'Z'], 'Undo']] },
+  { title: 'Window', keys: [[['['], 'Show or hide the sidebar'], [['esc'], 'Close a dialog or cancel tool'], [['?'], 'This sheet']] },
 ]
 
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {

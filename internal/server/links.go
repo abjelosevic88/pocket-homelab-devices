@@ -41,8 +41,9 @@ type linkRoute struct {
 
 var linkRoutes = []linkRoute{
 	{"GET", regexp.MustCompile(`^/api/v1/auth/me$`), ""},
-	{"GET", regexp.MustCompile(`^/api/v1/(devices|kinds|overview)$`), "devices:read"},
+	{"GET", regexp.MustCompile(`^/api/v1/(devices|kinds|overview|plans)$`), "devices:read"},
 	{"GET", regexp.MustCompile(`^/api/v1/devices/\d+(/commands|/log|/readings|/events)?$`), "devices:read"},
+	{"GET", regexp.MustCompile(`^/api/v1/plans/\d+$`), "devices:read"},
 	{"PUT", regexp.MustCompile(`^/api/v1/devices/\d+/settings$`), "devices:write"},
 	{"POST", regexp.MustCompile(`^/api/v1/devices/\d+/commands$`), "devices:write"},
 }
